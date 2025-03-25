@@ -1,0 +1,73 @@
+name: Zug CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  debug-clang:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang clang-format clang-tidy cppcheck python3
+      - run: cmake --preset debug-clang
+      - run: cmake --build --preset debug-clang
+      - run: ctest --preset debug-clang --output-on-failure
+      - run: ./tools/run-clang-format.sh --check
+      - run: ./tools/run-clang-tidy.sh
+      - run: ./tools/run-cppcheck.sh
+
+  debug-gcc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build gcc python3
+      - run: cmake --preset debug-gcc
+      - run: cmake --build --preset debug-gcc
+      - run: ctest --preset debug-gcc --output-on-failure
+
+  release:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        preset: [release-clang, release-gcc]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang gcc python3
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }}
+
+  asan-ubsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang python3
+      - run: cmake --preset asan-ubsan
+      - run: cmake --build --preset asan-ubsan
+      - run: ctest --preset asan-ubsan --output-on-failure
+
+  tsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang python3
+      - run: cmake --preset tsan
+      - run: cmake --build --preset tsan
+      - run: ctest --preset tsan --output-on-failure
+
+  benchmark-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang gcc python3
+      - run: cmake --preset debug-clang
+      - run: cmake --build --preset debug-clang
+      - run: cmake --preset debug-gcc
+      - run: cmake --build --preset debug-gcc
+      - run: build/debug-clang/apps/zug-bench > /tmp/bench-clang.txt
+      - run: build/debug-gcc/apps/zug-bench > /tmp/bench-gcc.txt
+      - run: diff -u /tmp/bench-clang.txt /tmp/bench-gcc.txt
+      - run: cmake --install build/debug-clang --prefix "$PWD/build/install"
+      - run: cmake --build build/debug-clang --target package
+      - run: build/install/bin/zug --version
+      - run: build/install/bin/zugd --help

@@ -1,0 +1,13 @@
+# Build output (in-source builds are forbidden)
+build/
+
+# Editor / tooling caches
+.cache/
+compile_commands.json
+*.o
+*.obj
+*.a
+*.so
+
+# Coverage reports
+coverage/

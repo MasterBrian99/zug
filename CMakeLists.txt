@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(
+  zug
+  VERSION 0.1.0
+  DESCRIPTION "Classical chess-engine tooling family for Linux"
+  LANGUAGES C)
+
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+  message(FATAL_ERROR "In-source builds are forbidden. Use a build/ directory.")
+endif()
+
+add_subdirectory(src)

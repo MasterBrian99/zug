@@ -1,0 +1,24 @@
+#ifndef ZUG_VERSION_H
+#define ZUG_VERSION_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define ZUG_VERSION_MAJOR @zug_VERSION_MAJOR@
+#define ZUG_VERSION_MINOR @zug_VERSION_MINOR@
+#define ZUG_VERSION_PATCH @zug_VERSION_PATCH@
+
+#define ZUG_VERSION_STRING "@zug_VERSION@"
+
+int zug_version_major(void);
+int zug_version_minor(void);
+int zug_version_patch(void);
+
+const char *zug_version_string(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

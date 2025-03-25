@@ -1,0 +1,16 @@
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 80
+BreakBeforeBraces: Linux
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortEnumsOnASingleLine: false
+AlignTrailingComments: true
+IndentCaseLabels: false
+SortIncludes: true
+IncludeBlocks: Preserve
+SpaceAfterCStyleCast: false
+PointerAlignment: Right
