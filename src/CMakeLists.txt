@@ -2,6 +2,7 @@ configure_file(${PROJECT_SOURCE_DIR}/include/zug/version.h.in
                ${CMAKE_CURRENT_BINARY_DIR}/include/zug/version.h @ONLY)
 
 add_library(zug_core STATIC
+            core/types.c
             core/version.c)
 target_include_directories(
   zug_core
