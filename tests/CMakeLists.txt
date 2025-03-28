@@ -11,3 +11,10 @@ set_tests_properties(test_types PROPERTIES LABELS unit)
 
 add_test(NAME test_version COMMAND test_version)
 set_tests_properties(test_version PROPERTIES LABELS unit)
+
+add_executable(test_bitboard unit/test_bitboard.c)
+target_link_libraries(test_bitboard PRIVATE unity zug_core)
+zug_apply_warnings(test_bitboard)
+
+add_test(NAME test_bitboard COMMAND test_bitboard)
+set_tests_properties(test_bitboard PROPERTIES LABELS unit)
