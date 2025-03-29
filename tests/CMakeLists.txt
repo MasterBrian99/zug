@@ -25,3 +25,10 @@ zug_apply_warnings(test_attacks)
 
 add_test(NAME test_attacks COMMAND test_attacks)
 set_tests_properties(test_attacks PROPERTIES LABELS unit)
+
+add_executable(test_hash unit/test_hash.c)
+target_link_libraries(test_hash PRIVATE unity zug_core)
+zug_apply_warnings(test_hash)
+
+add_test(NAME test_hash COMMAND test_hash)
+set_tests_properties(test_hash PROPERTIES LABELS unit)

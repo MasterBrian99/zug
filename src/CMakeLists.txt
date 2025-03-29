@@ -4,6 +4,7 @@ configure_file(${PROJECT_SOURCE_DIR}/include/zug/version.h.in
 add_library(zug_core STATIC
             core/attacks.c
             core/bitboard.c
+            core/hash.c
             core/types.c
             core/version.c)
 target_include_directories(
