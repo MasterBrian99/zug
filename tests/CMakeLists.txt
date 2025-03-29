@@ -18,3 +18,10 @@ zug_apply_warnings(test_bitboard)
 
 add_test(NAME test_bitboard COMMAND test_bitboard)
 set_tests_properties(test_bitboard PROPERTIES LABELS unit)
+
+add_executable(test_attacks unit/test_attacks.c)
+target_link_libraries(test_attacks PRIVATE unity zug_core)
+zug_apply_warnings(test_attacks)
+
+add_test(NAME test_attacks COMMAND test_attacks)
+set_tests_properties(test_attacks PROPERTIES LABELS unit)
