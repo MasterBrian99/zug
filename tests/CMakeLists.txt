@@ -32,3 +32,10 @@ zug_apply_warnings(test_hash)
 
 add_test(NAME test_hash COMMAND test_hash)
 set_tests_properties(test_hash PROPERTIES LABELS unit)
+
+add_executable(test_position unit/test_position.c)
+target_link_libraries(test_position PRIVATE unity zug_core)
+zug_apply_warnings(test_position)
+
+add_test(NAME test_position COMMAND test_position)
+set_tests_properties(test_position PROPERTIES LABELS unit)

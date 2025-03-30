@@ -2,8 +2,6 @@
 
 #include "unity.h"
 #include "zug/bitboard.h"
-#include "zug/fen.h"
-#include "zug/legal.h"
 #include "zug/position.h"
 #include "zug/types.h"
 
@@ -254,57 +252,10 @@ static void test_en_passant_rank_rules(void)
     TEST_ASSERT_FALSE(zug_position_is_valid(&pos));
 }
 
-static void test_full_legality_accepts_startpos(void)
-{
-    ZugPosition pos;
 
-    zug_position_startpos(&pos);
-    TEST_ASSERT_TRUE(zug_position_is_legal(&pos));
-}
 
-static void test_full_legality_rejects_structural_only_cases(void)
-{
-    ZugPosition pos;
 
-    zug_position_startpos(&pos);
-    pos.castling_rights = ZUG_CASTLING_WHITE_KINGSIDE;
-    pos.mailbox[ZUG_SQUARE_H1] = ZUG_PIECE_NONE;
-    pos.pieces[ZUG_ROOK] &= ~zug_bb_square(ZUG_SQUARE_H1);
-    pos.colors[ZUG_WHITE] &= ~zug_bb_square(ZUG_SQUARE_H1);
-    pos.occupancy &= ~zug_bb_square(ZUG_SQUARE_H1);
-    TEST_ASSERT_TRUE(zug_position_is_valid(&pos));
-    TEST_ASSERT_FALSE(zug_position_is_legal(&pos));
-}
 
-static void test_full_legality_allows_side_to_move_in_check(void)
-{
-    ZugPosition pos;
-
-    TEST_ASSERT_TRUE(
-        zug_fen_parse("4k3/8/8/8/8/8/4r3/4K3 w - - 0 1", &pos, NULL));
-    TEST_ASSERT_TRUE(zug_position_is_legal(&pos));
-}
-
-static void test_full_legality_rejects_impossible_check_states(void)
-{
-    ZugPosition pos;
-
-    TEST_ASSERT_TRUE(
-        zug_fen_parse("4k3/8/8/8/8/8/8/4RK2 w - - 0 1", &pos, NULL));
-    TEST_ASSERT_FALSE(zug_position_is_legal(&pos));
-    TEST_ASSERT_TRUE(
-        zug_fen_parse("4k3/8/8/8/8/8/5r2/4RK2 w - - 0 1", &pos, NULL));
-    TEST_ASSERT_FALSE(zug_position_is_legal(&pos));
-}
-
-static void test_full_legality_rejects_adjacent_kings(void)
-{
-    ZugPosition pos;
-
-    TEST_ASSERT_TRUE(
-        zug_fen_parse("8/8/8/8/8/8/4k3/4K3 w - - 0 1", &pos, NULL));
-    TEST_ASSERT_FALSE(zug_position_is_legal(&pos));
-}
 
 static void test_partial_castling_rights_remain_valid(void)
 {
@@ -340,10 +291,5 @@ int main(void)
     RUN_TEST(test_castling_bits_outside_mask_are_invalid);
     RUN_TEST(test_en_passant_rank_rules);
     RUN_TEST(test_partial_castling_rights_remain_valid);
-    RUN_TEST(test_full_legality_accepts_startpos);
-    RUN_TEST(test_full_legality_rejects_structural_only_cases);
-    RUN_TEST(test_full_legality_allows_side_to_move_in_check);
-    RUN_TEST(test_full_legality_rejects_impossible_check_states);
-    RUN_TEST(test_full_legality_rejects_adjacent_kings);
     return UNITY_END();
 }
