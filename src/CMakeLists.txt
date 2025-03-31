@@ -6,6 +6,7 @@ add_library(zug_core STATIC
             core/bitboard.c
             core/castling.c
             core/hash.c
+            core/move.c
             core/position.c
             core/types.c
             core/version.c)
