@@ -7,6 +7,7 @@ add_library(zug_core STATIC
             core/castling.c
             core/hash.c
             core/move.c
+            core/movegen.c
             core/position.c
             core/types.c
             core/version.c)
