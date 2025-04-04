@@ -39,3 +39,10 @@ zug_apply_warnings(test_position)
 
 add_test(NAME test_position COMMAND test_position)
 set_tests_properties(test_position PROPERTIES LABELS unit)
+
+add_executable(test_fen unit/test_fen.c)
+target_link_libraries(test_fen PRIVATE unity zug_core)
+zug_apply_warnings(test_fen)
+
+add_test(NAME test_fen COMMAND test_fen)
+set_tests_properties(test_fen PROPERTIES LABELS unit)
