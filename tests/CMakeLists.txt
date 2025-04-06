@@ -46,3 +46,24 @@ zug_apply_warnings(test_fen)
 
 add_test(NAME test_fen COMMAND test_fen)
 set_tests_properties(test_fen PROPERTIES LABELS unit)
+
+add_executable(test_move unit/test_move.c)
+target_link_libraries(test_move PRIVATE unity zug_core)
+zug_apply_warnings(test_move)
+
+add_executable(test_movegen unit/test_movegen.c)
+target_link_libraries(test_movegen PRIVATE unity zug_core)
+zug_apply_warnings(test_movegen)
+
+add_executable(test_legal unit/test_legal.c)
+target_link_libraries(test_legal PRIVATE unity zug_core)
+zug_apply_warnings(test_legal)
+
+add_test(NAME test_move COMMAND test_move)
+set_tests_properties(test_move PROPERTIES LABELS unit)
+
+add_test(NAME test_movegen COMMAND test_movegen)
+set_tests_properties(test_movegen PROPERTIES LABELS unit)
+
+add_test(NAME test_legal COMMAND test_legal)
+set_tests_properties(test_legal PROPERTIES LABELS unit)

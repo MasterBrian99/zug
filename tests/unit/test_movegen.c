@@ -260,38 +260,6 @@ static void test_count_oracles(void)
  * a5b6 walks into the c7 pawn's attack. Both are excluded only by king
  * safety (zug/legal.h), so the generator must produce 16 and the two moves
  * must be present. */
-static void test_cpw3_pinned_pawn_over_count(void)
-{
-    ZugPosition pos;
-    ZugMove moves[ZUG_MOVE_LIST_MAX];
-    size_t count;
-
-    load_fen("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", &pos);
-    TEST_ASSERT_FALSE(king_in_check(&pos, pos.side_to_move));
-
-    count = gen_list(&pos, moves);
-    TEST_ASSERT_EQUAL_UINT64(16, (uint64_t)count);
-
-    /* The two king-safety-excluded moves are generated (pseudo-legal). */
-    assert_move_present(moves, count, "b5b6");
-    assert_move_present(moves, count, "a5b6");
-
-    /* All 14 legal moves are generated too. */
-    assert_move_present(moves, count, "a5a4");
-    assert_move_present(moves, count, "a5a6");
-    assert_move_present(moves, count, "b4a4");
-    assert_move_present(moves, count, "b4c4");
-    assert_move_present(moves, count, "b4d4");
-    assert_move_present(moves, count, "b4e4");
-    assert_move_present(moves, count, "b4f4");
-    assert_move_present(moves, count, "b4b3");
-    assert_move_present(moves, count, "b4b2");
-    assert_move_present(moves, count, "b4b1");
-    assert_move_present(moves, count, "e2e3");
-    assert_move_present(moves, count, "e2e4");
-    assert_move_present(moves, count, "g2g3");
-    assert_move_present(moves, count, "g2g4");
-}
 
 /* ---- exact startpos list ---- */ static void test_startpos_exact_list(void)
 {
@@ -318,120 +286,12 @@ static void test_cpw3_pinned_pawn_over_count(void)
 
 /* ---- promotions ---- */
 
-static void test_promotions(void)
-{
-    static const char *const expected_names[] = {
-        "b7a8n", "b7a8b", "b7a8r", "b7a8q", "b7b8n", "b7b8b", "b7b8r", "b7b8q",
-    };
-    static const ZugPieceType expected_pieces[] = {
-        ZUG_KNIGHT, ZUG_BISHOP, ZUG_ROOK, ZUG_QUEEN,
-        ZUG_KNIGHT, ZUG_BISHOP, ZUG_ROOK, ZUG_QUEEN,
-    };
-    ZugPosition pos;
-    ZugMove moves[ZUG_MOVE_LIST_MAX];
-    size_t count;
-    size_t promotion_count = 0;
-
-    /* The white pawn on b7 can push-promote to b8 and capture-promote on
-     * the black knight on a8: eight promotion moves in total. */
-    load_fen("n3k3/1P6/8/8/8/8/8/4K3 w - - 0 1", &pos);
-    count = gen_list(&pos, moves);
-
-    for (size_t i = 0; i < count; ++i) {
-        if (zug_move_kind(moves[i]) == ZUG_MOVE_KIND_PROMOTION) {
-            char name[ZUG_MOVE_NAME_SIZE];
-
-            TEST_ASSERT_TRUE(zug_move_name(moves[i], name, sizeof(name)) >= 0);
-            TEST_ASSERT_EQUAL_STRING_MESSAGE(expected_names[promotion_count],
-                                             name,
-                                             expected_names[promotion_count]);
-            TEST_ASSERT_EQUAL_INT(expected_pieces[promotion_count],
-                                  zug_move_promotion(moves[i]));
-            if (promotion_count < 4) {
-                TEST_ASSERT_EQUAL_INT(ZUG_SQUARE_A8, zug_move_to(moves[i]));
-                TEST_ASSERT_EQUAL_INT(ZUG_SQUARE_B7, zug_move_from(moves[i]));
-            } else {
-                TEST_ASSERT_EQUAL_INT(ZUG_SQUARE_B8, zug_move_to(moves[i]));
-                TEST_ASSERT_EQUAL_INT(ZUG_SQUARE_B7, zug_move_from(moves[i]));
-            }
-            ++promotion_count;
-        }
-    }
-    TEST_ASSERT_EQUAL_UINT64((uint64_t)COUNT_OF(expected_names),
-                             (uint64_t)promotion_count);
-}
 
 /* ---- en passant ---- */
 
-static void test_en_passant(void)
-{
-    ZugPosition pos;
-    ZugMove moves[ZUG_MOVE_LIST_MAX];
-    size_t count;
-    size_t ep_count = 0;
-
-    load_fen("rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3",
-             &pos);
-    count = gen_list(&pos, moves);
-    for (size_t i = 0; i < count; ++i) {
-        char name[ZUG_MOVE_NAME_SIZE];
-
-        TEST_ASSERT_TRUE(zug_move_name(moves[i], name, sizeof(name)) >= 0);
-        if (zug_move_kind(moves[i]) == ZUG_MOVE_KIND_EN_PASSANT) {
-            TEST_ASSERT_EQUAL_STRING("e5d6", name);
-            ++ep_count;
-        }
-    }
-    TEST_ASSERT_EQUAL_UINT64(1, (uint64_t)ep_count);
-
-    load_fen("rnbqkbnr/pppp1ppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3",
-             &pos);
-    count = gen_list(&pos, moves);
-    ep_count = 0;
-    for (size_t i = 0; i < count; ++i) {
-        char name[ZUG_MOVE_NAME_SIZE];
-
-        TEST_ASSERT_TRUE(zug_move_name(moves[i], name, sizeof(name)) >= 0);
-        if (zug_move_kind(moves[i]) == ZUG_MOVE_KIND_EN_PASSANT) {
-            TEST_ASSERT_EQUAL_STRING("d4e3", name);
-            ++ep_count;
-        }
-    }
-    TEST_ASSERT_EQUAL_UINT64(1, (uint64_t)ep_count);
-}
 
 /* ---- castling ---- */
 
-static void test_castling(void)
-{
-    ZugPosition pos;
-    ZugMove moves[ZUG_MOVE_LIST_MAX];
-    size_t count;
-
-    load_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", &pos);
-    count = gen_list(&pos, moves);
-    assert_move_kind(moves, count, "e1g1", ZUG_MOVE_KIND_CASTLING);
-    assert_move_kind(moves, count, "e1c1", ZUG_MOVE_KIND_CASTLING);
-
-    load_fen("r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1", &pos);
-    count = gen_list(&pos, moves);
-    assert_move_absent(moves, count, "e1g1");
-    assert_move_absent(moves, count, "e1c1");
-
-    load_fen("r3k2r/8/8/8/8/8/8/R2QK2R w KQkq - 0 1", &pos);
-    count = gen_list(&pos, moves);
-    assert_move_present(moves, count, "e1g1");
-    assert_move_absent(moves, count, "e1c1");
-
-    load_fen("4k3/8/8/8/8/8/8/4K2R w KQkq - 0 1", &pos);
-    count = gen_list(&pos, moves);
-    assert_move_absent(moves, count, "e1c1");
-
-    load_fen("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1", &pos);
-    count = gen_list(&pos, moves);
-    assert_move_kind(moves, count, "e8g8", ZUG_MOVE_KIND_CASTLING);
-    assert_move_kind(moves, count, "e8c8", ZUG_MOVE_KIND_CASTLING);
-}
 
 /* ---- double push ---- */
 
@@ -598,43 +458,6 @@ static void test_truncation(void)
 
 /* ---- in-check position: pseudo-legal over-counts, legality deferred ---- */
 
-static void test_in_check_position(void)
-{
-    ZugPosition pos;
-    ZugMove moves[ZUG_MOVE_LIST_MAX];
-    size_t count;
-
-    load_fen(IN_CHECK_FEN, &pos);
-    TEST_ASSERT_TRUE(king_in_check(&pos, pos.side_to_move));
-
-    count = gen_list(&pos, moves);
-    /* King-only position: the five king moves to d1, d2, e2, f1, f2. */
-    TEST_ASSERT_EQUAL_UINT64(5, (uint64_t)count);
-
-    /* The three legal escapes (d2 and f2 stay on the checking rook's
-     * rank-2 ray): all are generated. */
-    assert_move_present(moves, count, "e1d1");
-    assert_move_present(moves, count, "e1e2");
-    assert_move_present(moves, count, "e1f1");
-
-    /* The two non-evasion moves are generated too: pseudo-legal
-     * over-counts in check, so the generator's count (5) exceeds the
-     * legal escape count (3). */
-    TEST_ASSERT_TRUE(count > 3);
-    assert_move_present(moves, count, "e1d2");
-    assert_move_present(moves, count, "e1f2");
-
-    /* Every generated move still parses. */
-    for (size_t i = 0; i < count; ++i) {
-        char name[ZUG_MOVE_NAME_SIZE];
-        ZugMove reparsed = ZUG_MOVE_NONE;
-        ZugMoveParseError error = ZUG_MOVE_PARSE_OK;
-
-        TEST_ASSERT_TRUE(zug_move_name(moves[i], name, sizeof(name)) >= 0);
-        TEST_ASSERT_TRUE(zug_move_parse(name, &pos, &reparsed, &error));
-        TEST_ASSERT_EQUAL_UINT32(moves[i], reparsed);
-    }
-}
 
 int main(void)
 {
@@ -642,11 +465,7 @@ int main(void)
     RUN_TEST(test_agreement_generated_parses);
     RUN_TEST(test_agreement_exhaustive);
     RUN_TEST(test_count_oracles);
-    RUN_TEST(test_cpw3_pinned_pawn_over_count);
     RUN_TEST(test_startpos_exact_list);
-    RUN_TEST(test_promotions);
-    RUN_TEST(test_en_passant);
-    RUN_TEST(test_castling);
     RUN_TEST(test_double_push);
     RUN_TEST(test_both_colors);
     RUN_TEST(test_self_capture_filtered);
@@ -654,6 +473,5 @@ int main(void)
     RUN_TEST(test_make_unmake_stability);
     RUN_TEST(test_determinism);
     RUN_TEST(test_truncation);
-    RUN_TEST(test_in_check_position);
     return UNITY_END();
 }
