@@ -67,3 +67,9 @@ set_tests_properties(test_movegen PROPERTIES LABELS unit)
 
 add_test(NAME test_legal COMMAND test_legal)
 set_tests_properties(test_legal PROPERTIES LABELS unit)
+add_executable(test_perft unit/test_perft.c)
+target_link_libraries(test_perft PRIVATE unity zug_core)
+zug_apply_warnings(test_perft)
+
+add_test(NAME test_perft COMMAND test_perft)
+set_tests_properties(test_perft PROPERTIES LABELS "unit;perft")

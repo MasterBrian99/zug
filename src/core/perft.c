@@ -81,11 +81,8 @@ void zug_perft_divide(const ZugPosition *pos, int depth,
             char name[ZUG_MOVE_NAME_SIZE];
             uint64_t sub_count;
             ZugUndo undo;
-            int name_len;
 
-            name_len = zug_move_name(moves[i], name, sizeof(name));
-            assert(name_len >= 0);
-            (void)name_len;
+            assert(zug_move_name(moves[i], name, sizeof(name)) >= 0);
 
             zug_position_make(&working, moves[i], &undo);
             sub_count = perft_helper(&working, depth - 1);

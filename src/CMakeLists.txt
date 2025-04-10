@@ -10,6 +10,7 @@ add_library(zug_core STATIC
             core/legal.c
             core/move.c
             core/movegen.c
+            core/perft.c
             core/position.c
             core/types.c
             core/version.c)
