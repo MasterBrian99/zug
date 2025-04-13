@@ -73,3 +73,15 @@ zug_apply_warnings(test_perft)
 
 add_test(NAME test_perft COMMAND test_perft)
 set_tests_properties(test_perft PROPERTIES LABELS "unit;perft")
+
+# Process-level integration tests (Python 3 is the declared
+# development-only dependency for these). If Python 3 is missing,
+# configure must fail loudly, not silently skip.
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+add_test(
+  NAME integration_zug_perft
+  COMMAND Python3::Interpreter
+          ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_zug_perft.py
+          $<TARGET_FILE:zug-perft>)
+set_tests_properties(integration_zug_perft PROPERTIES LABELS integration)

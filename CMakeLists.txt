@@ -23,6 +23,7 @@ include(CompilerWarnings)
 
 add_subdirectory(third_party/unity)
 add_subdirectory(src)
+add_subdirectory(apps)
 
 if(ZUG_BUILD_TESTS)
   enable_testing()
