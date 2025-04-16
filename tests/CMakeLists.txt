@@ -85,3 +85,9 @@ add_test(
           ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_zug_perft.py
           $<TARGET_FILE:zug-perft>)
 set_tests_properties(integration_zug_perft PROPERTIES LABELS integration)
+add_executable(test_repetition unit/test_repetition.c)
+target_link_libraries(test_repetition PRIVATE unity zug_core)
+zug_apply_warnings(test_repetition)
+
+add_test(NAME test_repetition COMMAND test_repetition)
+set_tests_properties(test_repetition PROPERTIES LABELS unit)

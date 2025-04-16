@@ -12,6 +12,7 @@ add_library(zug_core STATIC
             core/movegen.c
             core/perft.c
             core/position.c
+            core/repetition.c
             core/types.c
             core/version.c)
 target_include_directories(
