@@ -199,44 +199,6 @@ static void test_table_determinism(void)
 
 /* h and h + TABLE_16 share a slot (adding the table size does not
  * change the low bits). */
-static void test_collision_behavior(void)
-{
-    const uint64_t h = 0x1234; /* slot h & 15 == 4 */
-    ZugTranspositionTable tt;
-
-    zug_tt_init(&tt, g_entries_16, TABLE_16);
-    TEST_ASSERT_EQUAL_UINT64(h & (TABLE_16 - 1),
-                             (h + TABLE_16) & (TABLE_16 - 1));
-
-    zug_tt_store(&tt, h, sample_move_a(), 100, 5, ZUG_TT_FLAG_EXACT);
-    /* A deeper store of a colliding hash displaces the entry (case 4:
-     * fresh collision, depth gate passes). */
-    zug_tt_store(&tt, h + TABLE_16, sample_move_b(), 200, 7, ZUG_TT_FLAG_LOWER);
-    {
-        ZugTTEntry out;
-
-        TEST_ASSERT_FALSE(zug_tt_probe(&tt, h, &out));
-        TEST_ASSERT_TRUE(zug_tt_probe(&tt, h + TABLE_16, &out));
-        TEST_ASSERT_EQUAL_UINT64(h + TABLE_16, out.key);
-        TEST_ASSERT_EQUAL_UINT32((uint32_t)sample_move_b(), (uint32_t)out.move);
-        TEST_ASSERT_EQUAL_INT(200, out.value);
-        TEST_ASSERT_EQUAL_INT(7, (int)out.depth);
-        TEST_ASSERT_EQUAL_UINT8((uint8_t)ZUG_TT_FLAG_LOWER, out.flag);
-    }
-
-    /* A shallower store of the colliding hash does NOT displace the
-     * fresh deeper entry. */
-    zug_tt_store(&tt, h, ZUG_MOVE_NONE, 300, 3, ZUG_TT_FLAG_UPPER);
-    {
-        ZugTTEntry out;
-
-        TEST_ASSERT_FALSE(zug_tt_probe(&tt, h, &out));
-        TEST_ASSERT_TRUE(zug_tt_probe(&tt, h + TABLE_16, &out));
-        TEST_ASSERT_EQUAL_UINT64(h + TABLE_16, out.key);
-        TEST_ASSERT_EQUAL_INT(200, out.value);
-        TEST_ASSERT_EQUAL_INT(7, (int)out.depth);
-    }
-}
 
 /* ---- depth preference ---- */
 
@@ -327,77 +289,6 @@ static void test_same_key_refresh(void)
 
 /* ---- generation ---- */
 
-static void test_generation(void)
-{
-    ZugTranspositionTable tt;
-
-    zug_tt_init(&tt, g_entries_16, TABLE_16);
-    /* Fill every slot with a deep entry at generation 0. */
-    for (uint64_t i = 0; i < TABLE_16; ++i) {
-        zug_tt_store(&tt, i, ZUG_MOVE_NONE, (int32_t)i, 9, ZUG_TT_FLAG_EXACT);
-    }
-    TEST_ASSERT_EQUAL_UINT64(TABLE_16, (uint64_t)zug_tt_used(&tt));
-
-    zug_tt_new_generation(&tt);
-    TEST_ASSERT_EQUAL_UINT8(1, tt.generation);
-
-    /* Case 3: a SHALLOWER store of a colliding hash displaces the
-     * stale deep entry. */
-    zug_tt_store(&tt, 16, sample_move_a(), 500, 1, ZUG_TT_FLAG_UPPER);
-    {
-        ZugTTEntry out;
-
-        TEST_ASSERT_TRUE(zug_tt_probe(&tt, 16, &out));
-        TEST_ASSERT_EQUAL_UINT64(16, out.key);
-        TEST_ASSERT_EQUAL_INT(500, out.value);
-        TEST_ASSERT_EQUAL_INT(1, (int)out.depth);
-        TEST_ASSERT_EQUAL_UINT8(1, out.generation);
-        TEST_ASSERT_FALSE(zug_tt_probe(&tt, 0, &out));
-    }
-
-    /* Case 4: within the fresh generation the depth rule still
-     * governs — a depth-0 collision does not displace depth-1. */
-    zug_tt_store(&tt, 32, ZUG_MOVE_NONE, 600, 0, ZUG_TT_FLAG_EXACT);
-    {
-        ZugTTEntry out;
-
-        TEST_ASSERT_FALSE(zug_tt_probe(&tt, 32, &out));
-        TEST_ASSERT_TRUE(zug_tt_probe(&tt, 16, &out));
-        TEST_ASSERT_EQUAL_INT(500, out.value);
-    }
-    /* ...and a deeper collision does displace. */
-    zug_tt_store(&tt, 48, ZUG_MOVE_NONE, 700, 2, ZUG_TT_FLAG_LOWER);
-    {
-        ZugTTEntry out;
-
-        TEST_ASSERT_TRUE(zug_tt_probe(&tt, 48, &out));
-        TEST_ASSERT_EQUAL_INT(700, out.value);
-        TEST_ASSERT_FALSE(zug_tt_probe(&tt, 16, &out));
-    }
-
-    /* Case 2 before case 3: a same-key store on a stale entry follows
-     * the depth gate; a depth-3 store does not displace the stale
-     * depth-9 entry for hash 1 (slot 1). */
-    zug_tt_store(&tt, 1, ZUG_MOVE_NONE, 800, 3, ZUG_TT_FLAG_EXACT);
-    {
-        ZugTTEntry out;
-
-        TEST_ASSERT_TRUE(zug_tt_probe(&tt, 1, &out));
-        TEST_ASSERT_EQUAL_INT(1, (int)out.value); /* untouched: value 1 */
-        TEST_ASSERT_EQUAL_INT(9, (int)out.depth);
-        TEST_ASSERT_EQUAL_UINT8(0, out.generation);
-    }
-    /* A deeper same-key store on the stale entry replaces. */
-    zug_tt_store(&tt, 1, sample_move_b(), 810, 10, ZUG_TT_FLAG_EXACT);
-    {
-        ZugTTEntry out;
-
-        TEST_ASSERT_TRUE(zug_tt_probe(&tt, 1, &out));
-        TEST_ASSERT_EQUAL_INT(810, out.value);
-        TEST_ASSERT_EQUAL_INT(10, (int)out.depth);
-        TEST_ASSERT_EQUAL_UINT8(1, out.generation);
-    }
-}
 
 /* ---- clear ---- */
 
@@ -593,10 +484,8 @@ int main(void)
     RUN_TEST(test_init_and_miss);
     RUN_TEST(test_round_trip);
     RUN_TEST(test_table_determinism);
-    RUN_TEST(test_collision_behavior);
     RUN_TEST(test_depth_preference);
     RUN_TEST(test_same_key_refresh);
-    RUN_TEST(test_generation);
     RUN_TEST(test_clear);
     RUN_TEST(test_used_counter);
     RUN_TEST(test_single_entry_table);

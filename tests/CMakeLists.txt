@@ -91,3 +91,9 @@ zug_apply_warnings(test_repetition)
 
 add_test(NAME test_repetition COMMAND test_repetition)
 set_tests_properties(test_repetition PROPERTIES LABELS unit)
+add_executable(test_transposition unit/test_transposition.c)
+target_link_libraries(test_transposition PRIVATE unity zug_core)
+zug_apply_warnings(test_transposition)
+
+add_test(NAME test_transposition COMMAND test_transposition)
+set_tests_properties(test_transposition PROPERTIES LABELS unit)
