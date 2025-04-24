@@ -97,3 +97,9 @@ zug_apply_warnings(test_transposition)
 
 add_test(NAME test_transposition COMMAND test_transposition)
 set_tests_properties(test_transposition PROPERTIES LABELS unit)
+add_executable(test_eval unit/test_eval.c)
+target_link_libraries(test_eval PRIVATE unity zug_core)
+zug_apply_warnings(test_eval)
+
+add_test(NAME test_eval COMMAND test_eval)
+set_tests_properties(test_eval PROPERTIES LABELS unit)

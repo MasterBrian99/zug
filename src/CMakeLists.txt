@@ -5,6 +5,7 @@ add_library(zug_core STATIC
             core/attacks.c
             core/bitboard.c
             core/castling.c
+            core/eval.c
             core/fen.c
             core/hash.c
             core/legal.c

@@ -11,9 +11,8 @@
  * to move. Search converts to side-to-move perspective later; the
  * transposition table's value field carries these scores.
  *
- * Term set: material, piece-square tables, doubled/isolated pawns,
- * passed pawns, bishop pair, tempo, mobility, king safety, pawn shield,
- * endgame phase, passed-pawn advancement, and rook open-file activity.
+ * Term set: material, piece-square tables, and the side-to-move
+ * tempo bonus.
  */
 
 #include <stdint.h>
@@ -43,17 +42,7 @@ typedef struct ZugEvalTerm {
 typedef struct ZugEvalTrace {
     ZugEvalTerm material;
     ZugEvalTerm piece_square;
-    ZugEvalTerm doubled_pawns;
-    ZugEvalTerm isolated_pawns;
-    ZugEvalTerm passed_pawns;
-    ZugEvalTerm bishop_pair;
     ZugEvalTerm tempo;
-    ZugEvalTerm mobility;
-    ZugEvalTerm king_safety;
-    ZugEvalTerm pawn_shield;
-    ZugEvalTerm endgame_phase;
-    ZugEvalTerm passed_advancement;
-    ZugEvalTerm rook_open_file;
 } ZugEvalTrace;
 
 /* Total score of pos in centipawns, from White's perspective.
