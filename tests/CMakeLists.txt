@@ -103,3 +103,9 @@ zug_apply_warnings(test_eval)
 
 add_test(NAME test_eval COMMAND test_eval)
 set_tests_properties(test_eval PROPERTIES LABELS unit)
+add_executable(test_search unit/test_search.c)
+target_link_libraries(test_search PRIVATE unity zug_core)
+zug_apply_warnings(test_search)
+
+add_test(NAME test_search COMMAND test_search)
+set_tests_properties(test_search PROPERTIES LABELS unit)

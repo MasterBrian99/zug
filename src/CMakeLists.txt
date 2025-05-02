@@ -14,6 +14,7 @@ add_library(zug_core STATIC
             core/perft.c
             core/position.c
             core/repetition.c
+            core/search.c
             core/time.c
             core/transposition.c
             core/types.c
