@@ -105,6 +105,7 @@ add_test(NAME test_eval COMMAND test_eval)
 set_tests_properties(test_eval PROPERTIES LABELS unit)
 add_executable(test_search unit/test_search.c)
 target_link_libraries(test_search PRIVATE unity zug_core)
+target_include_directories(test_search PRIVATE ${PROJECT_SOURCE_DIR}/src/core)
 zug_apply_warnings(test_search)
 
 add_test(NAME test_search COMMAND test_search)

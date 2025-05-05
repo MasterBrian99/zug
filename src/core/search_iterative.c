@@ -8,98 +8,20 @@
 #include "zug/movegen.h"
 #include "zug/time.h"
 
-enum {
-    ZUG_ASPIRATION_INITIAL_HALF_WINDOW = 32,
-    ZUG_ASPIRATION_MAX_RETRIES = 4
-};
-
-static int32_t clamp_window_bound(int64_t value)
-{
-    if (value < -ZUG_SEARCH_INF) {
-        return -ZUG_SEARCH_INF;
-    }
-    if (value > ZUG_SEARCH_INF) {
-        return ZUG_SEARCH_INF;
-    }
-    return (int32_t)value;
-}
-
 static bool score_is_mate(int32_t score)
 {
     return score >= ZUG_SEARCH_MATE_BOUND || score <= -ZUG_SEARCH_MATE_BOUND;
 }
 
-static void aspiration_bounds(int32_t center, int64_t half_window,
-                              int32_t *alpha, int32_t *beta)
-{
-    assert(alpha != NULL);
-    assert(beta != NULL);
-
-    *alpha = clamp_window_bound((int64_t)center - half_window);
-    *beta = clamp_window_bound((int64_t)center + half_window);
-    assert(*alpha < *beta);
-}
-
 static bool search_iteration_controlled(const ZugPosition *pos, int depth,
-                                        bool use_aspiration, int32_t center,
                                         ZugTranspositionTable *table,
                                         ZugSearchRun *run, uint64_t *nodes,
                                         ZugSearchResult *completed)
 {
     ZugSearchResult attempt;
 
-    if (!use_aspiration) {
-        zug_search_windowed_controlled(pos, depth, -ZUG_SEARCH_INF,
-                                       ZUG_SEARCH_INF, table, run, &attempt);
-        *nodes += attempt.nodes;
-        if (run->aborted) {
-            return false;
-        }
-        *completed = attempt;
-        return true;
-    }
-
-    int32_t alpha;
-    int32_t beta;
-    aspiration_bounds(center, ZUG_ASPIRATION_INITIAL_HALF_WINDOW, &alpha,
-                      &beta);
-
-    for (int retry = 0; retry <= ZUG_ASPIRATION_MAX_RETRIES; ++retry) {
-        const int64_t half_window = (int64_t)ZUG_ASPIRATION_INITIAL_HALF_WINDOW
-                                    << retry;
-
-        zug_search_windowed_controlled(pos, depth, alpha, beta, table, run,
-                                       &attempt);
-        *nodes += attempt.nodes;
-        if (run->aborted) {
-            return false;
-        }
-
-        if (attempt.score > alpha && attempt.score < beta) {
-            *completed = attempt;
-            return true;
-        }
-
-        if (retry == ZUG_ASPIRATION_MAX_RETRIES) {
-            break;
-        }
-
-        if (attempt.score <= alpha) {
-            alpha = clamp_window_bound((int64_t)center -
-                                       (half_window * INT64_C(2)));
-        } else {
-            assert(attempt.score >= beta);
-            beta = clamp_window_bound((int64_t)center +
-                                      (half_window * INT64_C(2)));
-        }
-        if (alpha <= -ZUG_SEARCH_INF && beta >= ZUG_SEARCH_INF) {
-            break;
-        }
-        assert(alpha < beta);
-    }
-
-    zug_search_windowed_controlled(pos, depth, -ZUG_SEARCH_INF, ZUG_SEARCH_INF,
-                                   table, run, &attempt);
+    zug_search_windowed_controlled(pos, depth, -ZUG_SEARCH_INF,
+                                   ZUG_SEARCH_INF, table, run, &attempt);
     *nodes += attempt.nodes;
     if (run->aborted) {
         return false;
@@ -157,12 +79,10 @@ void zug_search_iterative(const ZugPosition *pos,
             }
         }
 
-        const bool use_aspiration = depth > 1 && !score_is_mate(result->score);
         ZugSearchResult completed;
         ZugSearchRun run = {0};
 
-        if (!search_iteration_controlled(pos, depth, use_aspiration,
-                                         result->score, options->table, &run,
+        if (!search_iteration_controlled(pos, depth, options->table, &run,
                                          &result->nodes, &completed)) {
             break;
         }
@@ -247,7 +167,6 @@ void zug_search_controlled(const ZugPosition *pos,
     for (int depth = 1; control->infinite || depth <= options->max_depth;
          ++depth) {
         ZugSearchResult completed;
-        bool use_aspiration = depth > 1 && !score_is_mate(result->score);
         if (depth > options->max_depth) {
             depth = options->max_depth;
         }
@@ -258,8 +177,7 @@ void zug_search_controlled(const ZugPosition *pos,
             zug_time_monotonic_ms() - start >= options->time_budget_ms) {
             break;
         }
-        if (!search_iteration_controlled(pos, depth, use_aspiration,
-                                         result->score, options->table, &run,
+        if (!search_iteration_controlled(pos, depth, options->table, &run,
                                          &result->nodes, &completed)) {
             result->aborted = true;
             break;

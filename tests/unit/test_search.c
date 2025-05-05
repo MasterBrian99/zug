@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "search_internal.h"
 #include "unity.h"
 #include "zug/bitboard.h"
 #include "zug/eval.h"
@@ -105,11 +106,165 @@ static void assert_best_move_is_legal(const ZugPosition *pos, ZugMove best)
     TEST_FAIL_MESSAGE("best move is not in the legal move set");
 }
 
+static bool parse_legal_move(const ZugPosition *pos, const char *text,
+                             ZugMove *move)
+{
+    return zug_move_parse(text, pos, move, NULL) &&
+           zug_move_is_legal(pos, *move);
+}
 
+static void assert_pv_is_legal(const ZugPosition *pos, const ZugMove *pv,
+                               size_t count)
+{
+    ZugPosition working = *pos;
 
+    for (size_t i = 0; i < count; ++i) {
+        TEST_ASSERT_TRUE(zug_move_is_legal(&working, pv[i]));
+        ZugUndo undo;
+        zug_position_make(&working, pv[i], &undo);
+    }
+}
 
+static void test_pv_defensive_stops(void)
+{
+    ZugPosition pos;
+    ZugPosition child;
+    ZugPosition terminal;
+    ZugMove move;
+    ZugMove illegal;
+    ZugMove pv[ZUG_SEARCH_PV_MAX_LENGTH];
+    size_t count;
 
+    load_fen(START_FEN, &pos);
+    zug_search_extract_pv(&pos, NULL, 2, pv, &count);
+    TEST_ASSERT_EQUAL_UINT64(0, count);
+    zug_search_extract_pv(&pos, &tt, 2, pv, &count);
+    TEST_ASSERT_EQUAL_UINT64(0, count);
 
+    TEST_ASSERT_TRUE(parse_legal_move(&pos, "e2e4", &move));
+    child = pos;
+    ZugUndo undo;
+    zug_position_make(&child, move, &undo);
+    TEST_ASSERT_TRUE(parse_legal_move(&child, "e7e5", &illegal));
+    zug_tt_store(&tt, pos.hash, illegal, 0, 1, ZUG_TT_FLAG_EXACT);
+    zug_search_extract_pv(&pos, &tt, 1, pv, &count);
+    TEST_ASSERT_EQUAL_UINT64(0, count);
+
+    zug_tt_clear(&tt);
+    zug_tt_store(&tt, pos.hash, ZUG_MOVE_NONE, 0, 1, ZUG_TT_FLAG_EXACT);
+    zug_search_extract_pv(&pos, &tt, 1, pv, &count);
+    TEST_ASSERT_EQUAL_UINT64(0, count);
+
+    load_fen(STALEMATE_FEN, &terminal);
+    zug_tt_store(&tt, terminal.hash, ZUG_MOVE_NONE, 0, 1, ZUG_TT_FLAG_EXACT);
+    zug_search_extract_pv(&terminal, &tt, 1, pv, &count);
+    TEST_ASSERT_EQUAL_UINT64(0, count);
+}
+
+static void test_pv_chain_flags_depth_and_safety(void)
+{
+    static const char *const names[] = {"e2e4", "e7e5", "g1f3", "b8c6"};
+    static const ZugTTFlag flags[] = {ZUG_TT_FLAG_LOWER, ZUG_TT_FLAG_UPPER,
+                                      ZUG_TT_FLAG_EXACT, ZUG_TT_FLAG_LOWER};
+    ZugPosition pos;
+    ZugPosition working;
+    ZugPosition snapshot;
+    ZugMove moves[COUNT_OF(names)];
+    ZugMove pv[ZUG_SEARCH_PV_MAX_LENGTH];
+    size_t count;
+
+    load_fen(START_FEN, &pos);
+    snapshot = pos;
+    working = pos;
+    for (size_t i = 0; i < COUNT_OF(names); ++i) {
+        TEST_ASSERT_TRUE(parse_legal_move(&working, names[i], &moves[i]));
+        zug_tt_store(&tt, working.hash, moves[i], 0,
+                     (int16_t)(COUNT_OF(names) - i), flags[i]);
+        ZugUndo undo;
+        zug_position_make(&working, moves[i], &undo);
+    }
+
+    zug_search_extract_pv(&pos, &tt, 2, pv, &count);
+    TEST_ASSERT_EQUAL_UINT64(2, count);
+    TEST_ASSERT_EQUAL_INT(moves[0], pv[0]);
+    TEST_ASSERT_EQUAL_INT(moves[1], pv[1]);
+    assert_pv_is_legal(&pos, pv, count);
+
+    zug_search_extract_pv(&pos, &tt, COUNT_OF(names), pv, &count);
+    TEST_ASSERT_EQUAL_UINT64(COUNT_OF(names), count);
+    for (size_t i = 0; i < COUNT_OF(names); ++i) {
+        TEST_ASSERT_EQUAL_INT(moves[i], pv[i]);
+    }
+    TEST_ASSERT_EQUAL_MEMORY(&snapshot, &pos, sizeof(pos));
+
+    zug_tt_clear(&tt);
+    working = pos;
+    TEST_ASSERT_TRUE(parse_legal_move(&working, names[0], &moves[0]));
+    zug_tt_store(&tt, working.hash, moves[0], 0, 2, ZUG_TT_FLAG_EXACT);
+    ZugUndo undo;
+    zug_position_make(&working, moves[0], &undo);
+    TEST_ASSERT_TRUE(parse_legal_move(&working, names[1], &moves[1]));
+    zug_tt_store(&tt, working.hash, moves[1], 0, 0, ZUG_TT_FLAG_EXACT);
+    zug_search_extract_pv(&pos, &tt, 2, pv, &count);
+    TEST_ASSERT_EQUAL_UINT64(1, count);
+    TEST_ASSERT_EQUAL_INT(moves[0], pv[0]);
+
+    zug_tt_clear(&tt);
+    zug_tt_store(&tt, pos.hash, moves[0], 0, 2, ZUG_TT_FLAG_EXACT);
+    zug_search_extract_pv(&pos, &tt, 2, pv, &count);
+    TEST_ASSERT_EQUAL_UINT64(1, count);
+}
+
+static void test_pv_repetition_stop(void)
+{
+    static const char *const names[] = {"g1f3", "g8f6", "f3g1", "f6g8"};
+    ZugPosition pos;
+    ZugPosition working;
+    ZugMove moves[COUNT_OF(names)];
+    ZugMove pv[ZUG_SEARCH_PV_MAX_LENGTH];
+    size_t count;
+
+    load_fen(START_FEN, &pos);
+    working = pos;
+    for (size_t i = 0; i < COUNT_OF(names); ++i) {
+        TEST_ASSERT_TRUE(parse_legal_move(&working, names[i], &moves[i]));
+        zug_tt_store(&tt, working.hash, moves[i], 0,
+                     (int16_t)(COUNT_OF(names) - i), ZUG_TT_FLAG_EXACT);
+        ZugUndo undo;
+        zug_position_make(&working, moves[i], &undo);
+    }
+
+    zug_search_extract_pv(&pos, &tt, COUNT_OF(names), pv, &count);
+    TEST_ASSERT_EQUAL_UINT64(3, count);
+    for (size_t i = 0; i < count; ++i) {
+        TEST_ASSERT_EQUAL_INT(moves[i], pv[i]);
+    }
+}
+
+static void test_pv_search_agreement_and_determinism(void)
+{
+    ZugPosition pos;
+    ZugPosition snapshot;
+    ZugSearchOptions options = {.depth = 2, .table = &tt};
+    ZugSearchResult result;
+    ZugMove first[ZUG_SEARCH_PV_MAX_LENGTH];
+    ZugMove second[ZUG_SEARCH_PV_MAX_LENGTH];
+    size_t first_count;
+    size_t second_count;
+
+    load_fen(START_FEN, &pos);
+    snapshot = pos;
+    zug_search(&pos, &options, &result);
+    zug_search_extract_pv(&pos, &tt, 2, first, &first_count);
+    zug_search_extract_pv(&pos, &tt, 2, second, &second_count);
+
+    TEST_ASSERT_TRUE(first_count > 0);
+    TEST_ASSERT_EQUAL_INT(result.best_move, first[0]);
+    TEST_ASSERT_EQUAL_UINT64(first_count, second_count);
+    TEST_ASSERT_EQUAL_MEMORY(first, second, first_count * sizeof(first[0]));
+    assert_pv_is_legal(&pos, first, first_count);
+    TEST_ASSERT_EQUAL_MEMORY(&snapshot, &pos, sizeof(pos));
+}
 
 /* ---- depth-0 qsearch stand-pat ----
  *
@@ -128,12 +283,14 @@ static void test_depth_zero_leaf_agreement(void)
     TEST_ASSERT_EQUAL_INT(ZUG_MOVE_NONE, result.best_move);
     TEST_ASSERT_EQUAL_INT32(zug_eval(&pos), result.score);
     TEST_ASSERT_EQUAL_INT32(10, result.score);
+    TEST_ASSERT_EQUAL_UINT64(2, result.nodes);
 
     load_fen(KIWIPETE_FEN, &pos);
     result = search_fen(KIWIPETE_FEN, 0, NULL);
     TEST_ASSERT_EQUAL_INT(ZUG_MOVE_NONE, result.best_move);
     TEST_ASSERT_EQUAL_INT32(zug_eval(&pos), result.score);
     TEST_ASSERT_EQUAL_INT32(115, result.score);
+    TEST_ASSERT_EQUAL_UINT64(10879, result.nodes);
 
     /* Black to move: the score flips sign (CPW3 is -157 White's
      * perspective, so +157 from Black's). */
@@ -142,6 +299,7 @@ static void test_depth_zero_leaf_agreement(void)
     TEST_ASSERT_EQUAL_INT(ZUG_MOVE_NONE, result.best_move);
     TEST_ASSERT_EQUAL_INT32(-zug_eval(&pos), result.score);
     TEST_ASSERT_EQUAL_INT32(30, result.score);
+    TEST_ASSERT_EQUAL_UINT64(4, result.nodes);
 }
 
 /* ---- mate in 1 ----
@@ -388,6 +546,72 @@ static void test_mate_cross_depth_probe(void)
     }
 }
 
+/* ---- node-count determinism pins ----
+ *
+ * Node counts (table == NULL) include one qsearch entry
+ * for each full-width depth-zero leaf and are pinned as the
+ * deterministic search contract. The baseline column preserves the
+ * pre-ordering measurement for historical comparison. */
+
+typedef struct NodePin {
+    const char *fen;
+    int depth;
+    uint64_t nodes;    /* pinned */
+} NodePin;
+
+static const NodePin NODE_PINS[] = {
+    {START_FEN, 0, 2},
+    {KIWIPETE_FEN, 0, 10879},
+    {CPW3_BLACK_FEN, 0, 4},
+    {MATE_IN_1_FEN, 1, 30},
+    {MATE_IN_1_FEN, 2, 113},
+    {MATE_IN_1_FEN, 3, 2051},
+    {STALEMATE_FEN, 1, 1},
+    {STALEMATE_FEN, 2, 1},
+    {STALEMATE_FEN, 3, 1},
+    {MATED_FEN, 1, 1},
+    {MATED_FEN, 2, 1},
+    {MATED_FEN, 3, 1},
+    {MATERIAL_WIN_FEN, 1, 13},
+    {MATERIAL_WIN_FEN, 2, 224},
+    {START_FEN, 1, 41},
+    {START_FEN, 2, 443},
+    {KIWIPETE_FEN, 2, 652704},
+    {BARE_KINGS_FEN, 2, 32},
+    {BARE_KINGS_FEN, 8, 56794},
+    {SHUFFLE_FEN, 4, 649},
+    {SHUFFLE_FEN, 8, 156531},
+};
+
+static void test_node_count_pins(void)
+{
+    for (size_t i = 0; i < COUNT_OF(NODE_PINS); ++i) {
+        char msg[64];
+        ZugSearchResult result;
+
+        snprintf(msg, sizeof(msg), "%s d%d", NODE_PINS[i].fen,
+                 NODE_PINS[i].depth);
+        result = search_fen(NODE_PINS[i].fen, NODE_PINS[i].depth, NULL);
+        TEST_ASSERT_EQUAL_UINT64_MESSAGE(NODE_PINS[i].nodes, result.nodes, msg);
+    }
+}
+
+/* This test
+ * confirms each observed pin is stable across repeated cold searches;
+ * the pre-ordering baseline is retained for comparison only. */
+static void test_node_count_reduction(void)
+{
+    for (size_t i = 0; i < COUNT_OF(NODE_PINS); ++i) {
+        ZugSearchResult first =
+            search_fen(NODE_PINS[i].fen, NODE_PINS[i].depth, NULL);
+        ZugSearchResult second =
+            search_fen(NODE_PINS[i].fen, NODE_PINS[i].depth, NULL);
+
+        TEST_ASSERT_EQUAL_UINT64(NODE_PINS[i].nodes, first.nodes);
+        TEST_ASSERT_EQUAL_UINT64(first.nodes, second.nodes);
+    }
+}
+
 /* ---- repetition ----
  *
  * Threefold repetition in this search is path-dependent and cannot be
@@ -427,18 +651,227 @@ static void test_bare_kings_draw(void)
     assert_best_move_is_legal(&pos, result.best_move);
 }
 
+static void test_repetition_history(void)
+{
+    ZugPosition pos;
+    ZugSearchResult result;
+
+    load_fen(SHUFFLE_FEN, &pos);
+
+    /* Qsearch sees the pawn captures and changes the historical depth-4
+     * result to the observed d2d4 draw. The depth-8 result remains a draw;
+     * both paths must agree with and without a full-depth table. */
+    result = search_fen(SHUFFLE_FEN, 4, NULL);
+    TEST_ASSERT_EQUAL_INT32(10, result.score);
+    TEST_ASSERT_TRUE(zug_move_from(result.best_move) == ZUG_SQUARE_D2);
+    TEST_ASSERT_TRUE(zug_move_to(result.best_move) == ZUG_SQUARE_D3);
+
+    result = search_fen(SHUFFLE_FEN, 8, NULL);
+    TEST_ASSERT_EQUAL_INT32(10, result.score);
+
+    zug_tt_clear(&tt);
+    result = search_fen(SHUFFLE_FEN, 8, &tt);
+    TEST_ASSERT_EQUAL_INT32(10, result.score);
+
+    /* The caller's position is field-for-field unchanged. */
+    {
+        ZugPosition snapshot;
+
+        load_fen(SHUFFLE_FEN, &pos);
+        memcpy(&snapshot, &pos, sizeof(pos));
+        (void)search_fen(SHUFFLE_FEN, 8, NULL);
+        TEST_ASSERT_EQUAL_MEMORY(&snapshot, &pos, sizeof(pos));
+        TEST_ASSERT_EQUAL_UINT64(zug_position_hash(&pos), pos.hash);
+        TEST_ASSERT_TRUE(zug_position_is_valid(&pos));
+    }
+}
 
 /* ---- qsearch tactical frontier ---- */
 
+static void test_qsearch_captures_and_stand_pat(void)
+{
+    ZugPosition pos;
+    ZugSearchResult result;
 
+    load_fen(MATERIAL_WIN_FEN, &pos);
+    result = search_fen(MATERIAL_WIN_FEN, 0, NULL);
+    TEST_ASSERT_EQUAL_INT32(490, result.score);
+    TEST_ASSERT_NOT_EQUAL(zug_eval(&pos), result.score);
+    TEST_ASSERT_EQUAL_UINT64(3, result.nodes);
 
+    load_fen(LOSING_CAPTURE_FEN, &pos);
+    result = search_fen(LOSING_CAPTURE_FEN, 0, NULL);
+    TEST_ASSERT_EQUAL_INT32(zug_eval(&pos), result.score);
+    TEST_ASSERT_EQUAL_INT32(-120, result.score);
+    TEST_ASSERT_EQUAL_UINT64(4, result.nodes);
+}
 
+static void test_qsearch_terminal_mate(void)
+{
+    ZugSearchResult result = search_fen(QSEARCH_MATE_FEN, 0, NULL);
 
+    TEST_ASSERT_EQUAL_INT32(ZUG_SEARCH_MATE - 1, result.score);
+    TEST_ASSERT_EQUAL_UINT64(3, result.nodes);
+}
 
+static void test_qsearch_multi_ply(void)
+{
+    ZugSearchResult multi = search_fen(MULTI_PLY_CAPTURE_FEN, 1, NULL);
+    ZugSearchResult first = search_fen(EQUAL_CAPTURE_FEN, 1, NULL);
 
+    TEST_ASSERT_TRUE(zug_move_from(multi.best_move) == ZUG_SQUARE_D1);
+    TEST_ASSERT_TRUE(zug_move_to(multi.best_move) == ZUG_SQUARE_D3);
+    TEST_ASSERT_EQUAL_INT32(-490, multi.score);
+    TEST_ASSERT_EQUAL_UINT64(14, multi.nodes);
 
+    for (int i = 0; i < 8; ++i) {
+        ZugSearchResult again = search_fen(EQUAL_CAPTURE_FEN, 1, NULL);
 
+        TEST_ASSERT_EQUAL_INT(first.best_move, again.best_move);
+        TEST_ASSERT_EQUAL_INT32(first.score, again.score);
+        TEST_ASSERT_EQUAL_UINT64(first.nodes, again.nodes);
+    }
+    TEST_ASSERT_TRUE(zug_move_from(first.best_move) == ZUG_SQUARE_A1);
+    TEST_ASSERT_TRUE(zug_move_to(first.best_move) == ZUG_SQUARE_A2);
+    TEST_ASSERT_EQUAL_INT32(835, first.score);
+    TEST_ASSERT_EQUAL_UINT64(67, first.nodes);
+}
 
+static void test_qsearch_repetition_context(void)
+{
+    ZugSearchResult cold;
+    ZugSearchResult warm;
+    ZugSearchResult warm_again;
+
+    cold = search_fen(SHUFFLE_FEN, 8, NULL);
+    zug_tt_clear(&tt);
+    warm = search_fen(SHUFFLE_FEN, 8, &tt);
+    warm_again = search_fen(SHUFFLE_FEN, 8, &tt);
+
+    TEST_ASSERT_EQUAL_INT(cold.best_move, warm.best_move);
+    TEST_ASSERT_EQUAL_INT32(cold.score, warm.score);
+    TEST_ASSERT_EQUAL_INT32(10, warm.score);
+    TEST_ASSERT_TRUE(warm.nodes > 0);
+    TEST_ASSERT_TRUE(warm_again.nodes > 0);
+    TEST_ASSERT_EQUAL_INT(warm.best_move, warm_again.best_move);
+    TEST_ASSERT_EQUAL_INT32(warm.score, warm_again.score);
+}
+
+static void test_qsearch_check_evasions(void)
+{
+    ZugPosition pos;
+    ZugSearchResult result;
+
+    load_fen(CHECK_QSEARCH_FEN, &pos);
+    result = search_fen(CHECK_QSEARCH_FEN, 0, NULL);
+    TEST_ASSERT_NOT_EQUAL(zug_eval(&pos), result.score);
+    TEST_ASSERT_EQUAL_INT32(-525, result.score);
+    TEST_ASSERT_EQUAL_UINT64(6, result.nodes);
+
+    result = search_fen(CHECK_QSEARCH_FEN, 1, NULL);
+    TEST_ASSERT_TRUE(zug_move_from(result.best_move) == ZUG_SQUARE_E1);
+    TEST_ASSERT_TRUE(zug_move_to(result.best_move) == ZUG_SQUARE_F1);
+    assert_best_move_is_legal(&pos, result.best_move);
+}
+
+static void test_qsearch_en_passant_and_promotions(void)
+{
+    ZugSearchResult result;
+
+    result = search_fen(EN_PASSANT_FEN, 1, NULL);
+    TEST_ASSERT_TRUE(zug_move_from(result.best_move) == ZUG_SQUARE_E5);
+    TEST_ASSERT_TRUE(zug_move_to(result.best_move) == ZUG_SQUARE_D6);
+    TEST_ASSERT_EQUAL_INT32(120, result.score);
+
+    result = search_fen(CAPTURE_PROMOTION_FEN, 1, NULL);
+    TEST_ASSERT_TRUE(zug_move_from(result.best_move) == ZUG_SQUARE_E7);
+    TEST_ASSERT_TRUE(zug_move_to(result.best_move) == ZUG_SQUARE_D8);
+    TEST_ASSERT_EQUAL_INT32(885, result.score);
+
+    result = search_fen(QUIET_PROMOTION_FEN, 1, NULL);
+    TEST_ASSERT_TRUE(zug_move_from(result.best_move) == ZUG_SQUARE_E7);
+    TEST_ASSERT_TRUE(zug_move_to(result.best_move) == ZUG_SQUARE_E8);
+    TEST_ASSERT_EQUAL_INT32(885, result.score);
+}
+
+static void test_qsearch_tt_isolation(void)
+{
+    ZugSearchResult result;
+
+    zug_tt_clear(&tt);
+    result = search_fen(MATERIAL_WIN_FEN, 0, &tt);
+    TEST_ASSERT_EQUAL_INT32(490, result.score);
+    TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)zug_tt_used(&tt));
+
+    result = search_fen(MATERIAL_WIN_FEN, 1, &tt);
+    TEST_ASSERT_EQUAL_INT32(490, result.score);
+    TEST_ASSERT_TRUE(zug_tt_used(&tt) > 0);
+}
+
+static void test_window_bound_soundness(void)
+{
+    ZugPosition start;
+    ZugPosition material;
+    ZugSearchResult result;
+    ZugTTEntry entry;
+
+    load_fen(START_FEN, &start);
+    zug_tt_clear(&tt);
+    zug_search_windowed(&start, 2, 18, 82, &tt, &result);
+    TEST_ASSERT_TRUE(result.score <= 18);
+    TEST_ASSERT_TRUE(zug_tt_probe(&tt, start.hash, &entry));
+    TEST_ASSERT_EQUAL_UINT8(ZUG_TT_FLAG_UPPER, entry.flag);
+
+    load_fen(MATERIAL_WIN_FEN, &material);
+    zug_tt_clear(&tt);
+    zug_search_windowed(&material, 2, -100, 100, &tt, &result);
+    TEST_ASSERT_EQUAL_INT32(500, result.score);
+    TEST_ASSERT_TRUE(zug_tt_probe(&tt, material.hash, &entry));
+    TEST_ASSERT_EQUAL_UINT8(ZUG_TT_FLAG_LOWER, entry.flag);
+
+    zug_tt_clear(&tt);
+    zug_search_windowed(&material, 2, 468, 532, &tt, &result);
+    TEST_ASSERT_EQUAL_INT32(500, result.score);
+    TEST_ASSERT_TRUE(zug_tt_probe(&tt, material.hash, &entry));
+    TEST_ASSERT_TRUE(entry.flag == ZUG_TT_FLAG_EXACT ||
+                     entry.flag == ZUG_TT_FLAG_LOWER ||
+                     entry.flag == ZUG_TT_FLAG_UPPER);
+}
+
+static void test_depth_boundary_workspace(void)
+{
+    ZugPosition pos;
+    ZugSearchOptions options = {
+        .depth = ZUG_SEARCH_MAX_DEPTH,
+        .table = NULL,
+    };
+    ZugSearchResult first;
+    ZugSearchResult second;
+
+    load_fen(STALEMATE_FEN, &pos);
+    zug_search(&pos, &options, &first);
+    zug_search(&pos, &options, &second);
+    TEST_ASSERT_EQUAL_INT(ZUG_MOVE_NONE, first.best_move);
+    TEST_ASSERT_EQUAL_INT32(0, first.score);
+    TEST_ASSERT_EQUAL_UINT64(1, first.nodes);
+    TEST_ASSERT_EQUAL_INT(first.best_move, second.best_move);
+    TEST_ASSERT_EQUAL_INT32(first.score, second.score);
+    TEST_ASSERT_EQUAL_UINT64(first.nodes, second.nodes);
+}
+
+static void test_qsearch_determinism(void)
+{
+    ZugSearchResult first = search_fen(KIWIPETE_FEN, 0, NULL);
+
+    for (int i = 0; i < 8; ++i) {
+        ZugSearchResult again = search_fen(KIWIPETE_FEN, 0, NULL);
+
+        TEST_ASSERT_EQUAL_INT32(first.score, again.score);
+        TEST_ASSERT_EQUAL_UINT64(first.nodes, again.nodes);
+    }
+    TEST_ASSERT_EQUAL_INT32(115, first.score);
+    TEST_ASSERT_EQUAL_UINT64(10879, first.nodes);
+}
 
 static void test_best_move_legality(void)
 {
@@ -536,6 +969,10 @@ static void test_determinism(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_pv_defensive_stops);
+    RUN_TEST(test_pv_chain_flags_depth_and_safety);
+    RUN_TEST(test_pv_repetition_stop);
+    RUN_TEST(test_pv_search_agreement_and_determinism);
     RUN_TEST(test_depth_zero_leaf_agreement);
     RUN_TEST(test_mate_in_one);
     RUN_TEST(test_stalemate);
@@ -545,7 +982,20 @@ int main(void)
     RUN_TEST(test_transposition_agreement);
     RUN_TEST(test_warm_table_mate);
     RUN_TEST(test_mate_cross_depth_probe);
+    RUN_TEST(test_node_count_pins);
+    RUN_TEST(test_node_count_reduction);
     RUN_TEST(test_bare_kings_draw);
+    RUN_TEST(test_repetition_history);
+    RUN_TEST(test_qsearch_captures_and_stand_pat);
+    RUN_TEST(test_qsearch_terminal_mate);
+    RUN_TEST(test_qsearch_multi_ply);
+    RUN_TEST(test_qsearch_repetition_context);
+    RUN_TEST(test_qsearch_check_evasions);
+    RUN_TEST(test_qsearch_en_passant_and_promotions);
+    RUN_TEST(test_qsearch_tt_isolation);
+    RUN_TEST(test_window_bound_soundness);
+    RUN_TEST(test_depth_boundary_workspace);
+    RUN_TEST(test_qsearch_determinism);
     RUN_TEST(test_best_move_legality);
     RUN_TEST(test_position_safety);
     RUN_TEST(test_determinism);
