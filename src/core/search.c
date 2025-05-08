@@ -100,6 +100,83 @@ static int32_t tt_store_value(int32_t value, int ply)
     return value;
 }
 
+/* Victim value of a capture for ordering, in the evaluation's piece
+ * values (king excluded: the king is never captured). Only called on
+ * captures; the lowest class covers an empty destination. En
+ * passant's victim is the captured pawn, whose square is not the
+ * destination. */
+static int capture_victim_value(const ZugPosition *pos, ZugMove move)
+{
+    if (zug_move_kind(move) == ZUG_MOVE_KIND_EN_PASSANT) {
+        return 100;
+    }
+    switch (zug_piece_type(pos->mailbox[zug_move_to(move)])) {
+    case ZUG_QUEEN:
+        return 900;
+    case ZUG_ROOK:
+        return 500;
+    case ZUG_BISHOP:
+        return 330;
+    case ZUG_KNIGHT:
+        return 320;
+    case ZUG_PAWN:
+        return 100;
+    case ZUG_KING:
+    case ZUG_PIECE_TYPE_NONE:
+    case ZUG_PIECE_TYPE_COUNT:
+        break; /* a king or an empty square: not a capturable victim */
+    }
+    return 0;
+}
+
+static void move_to_front(ZugMove *moves, size_t from, size_t to)
+{
+    ZugMove selected = moves[from];
+
+    memmove(&moves[to + 1], &moves[to], (from - to) * sizeof(moves[0]));
+    moves[to] = selected;
+}
+
+/* Reorder `moves[0..count)` in place: the TT move first (if present),
+ * then captures ordered by victim value descending, then the remaining
+ * quiets in generation order. Rotation keeps every class stable and
+ * never emits a move twice. */
+static size_t order_moves(const ZugPosition *pos, ZugMove *moves, size_t count,
+                          ZugMove tt_move)
+{
+    static const int victim_values[] = {900, 500, 330, 320, 100};
+    size_t next = 0;
+
+    assert(pos != NULL);
+    assert(moves != NULL);
+
+    if (tt_move != ZUG_MOVE_NONE) {
+        for (size_t i = 0; i < count; ++i) {
+            if (moves[i] == tt_move) {
+                move_to_front(moves, i, next++);
+                break;
+            }
+        }
+    }
+
+    for (size_t v = 0; v < sizeof(victim_values) / sizeof(victim_values[0]);
+         ++v) {
+        size_t i = next;
+
+        while (i < count) {
+            if (zug_move_is_capture(pos, moves[i]) &&
+                capture_victim_value(pos, moves[i]) == victim_values[v]) {
+                move_to_front(moves, i, next++);
+                i = next;
+            } else {
+                ++i;
+            }
+        }
+    }
+
+    return count;
+}
+
 static bool side_to_move_in_check(const ZugPosition *pos)
 {
     ZugColor enemy = (ZugColor)(1 - pos->side_to_move);
@@ -178,6 +255,7 @@ static int32_t qsearch_frontier_score(ZugPosition *pos, int ply,
     }
 
     best = -ZUG_SEARCH_INF;
+    count = order_moves(pos, moves, count, ZUG_MOVE_NONE);
     for (size_t i = 0; i < count; ++i) {
         ZugUndo undo;
         bool pushed;
@@ -266,6 +344,7 @@ static int32_t qsearch_node(ZugPosition *pos, int32_t alpha, int32_t beta,
         if (!in_check) {
             return best;
         }
+        count = order_moves(pos, moves, count, ZUG_MOVE_NONE);
         for (size_t i = 0; i < count; ++i) {
             ZugUndo undo;
             int32_t score;
@@ -293,6 +372,7 @@ static int32_t qsearch_node(ZugPosition *pos, int32_t alpha, int32_t beta,
         return best;
     }
 
+    count = order_moves(pos, moves, count, ZUG_MOVE_NONE);
     for (size_t i = 0; i < count; ++i) {
         ZugUndo undo;
         int32_t score;
@@ -358,6 +438,7 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
     assert(repetition_out != NULL);
     *repetition_out = false;
     size_t count;
+    ZugMove tt_move = ZUG_MOVE_NONE;
     int32_t best;
     int32_t alpha_at_entry;
 
@@ -400,6 +481,9 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
                     return value;
                 }
             }
+            if (entry.move != ZUG_MOVE_NONE) {
+                tt_move = entry.move;
+            }
         }
     } else if (table != NULL && depth > 0 && repetition_sensitive &&
                debug != NULL) {
@@ -426,11 +510,13 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
                             run);
     }
 
-    /* 5. Recursion over the moves in generation order. The strict >
-     * comparison keeps the FIRST move achieving the best score, making
-     * the result deterministic and pinnable. */
+    /* 5. Recursion over the ordered moves: the TT move first, then
+     * captures by victim value, then quiets in generation order. The
+     * strict > comparison keeps the FIRST move achieving the best
+     * score, making the result deterministic and pinnable. */
     alpha_at_entry = alpha;
     best = -ZUG_SEARCH_INF;
+    count = order_moves(pos, moves, count, tt_move);
     for (size_t i = 0; i < count; ++i) {
         ZugUndo undo;
         ZugMove child_best = ZUG_MOVE_NONE;

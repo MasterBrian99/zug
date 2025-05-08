@@ -290,7 +290,7 @@ static void test_depth_zero_leaf_agreement(void)
     TEST_ASSERT_EQUAL_INT(ZUG_MOVE_NONE, result.best_move);
     TEST_ASSERT_EQUAL_INT32(zug_eval(&pos), result.score);
     TEST_ASSERT_EQUAL_INT32(115, result.score);
-    TEST_ASSERT_EQUAL_UINT64(10879, result.nodes);
+    TEST_ASSERT_EQUAL_UINT64(962, result.nodes);
 
     /* Black to move: the score flips sign (CPW3 is -157 White's
      * perspective, so +157 from Black's). */
@@ -551,36 +551,38 @@ static void test_mate_cross_depth_probe(void)
  * Node counts (table == NULL) include one qsearch entry
  * for each full-width depth-zero leaf and are pinned as the
  * deterministic search contract. The baseline column preserves the
+ * pre-ordering measurement for historical comparison. The baseline column preserves the
  * pre-ordering measurement for historical comparison. */
 
 typedef struct NodePin {
     const char *fen;
     int depth;
-    uint64_t nodes;    /* pinned */
+    uint64_t nodes;    /* post-ordering (pinned) */
+    uint64_t baseline; /* pre-ordering */
 } NodePin;
 
 static const NodePin NODE_PINS[] = {
-    {START_FEN, 0, 2},
-    {KIWIPETE_FEN, 0, 10879},
-    {CPW3_BLACK_FEN, 0, 4},
-    {MATE_IN_1_FEN, 1, 30},
-    {MATE_IN_1_FEN, 2, 113},
-    {MATE_IN_1_FEN, 3, 2051},
-    {STALEMATE_FEN, 1, 1},
-    {STALEMATE_FEN, 2, 1},
-    {STALEMATE_FEN, 3, 1},
-    {MATED_FEN, 1, 1},
-    {MATED_FEN, 2, 1},
-    {MATED_FEN, 3, 1},
-    {MATERIAL_WIN_FEN, 1, 13},
-    {MATERIAL_WIN_FEN, 2, 224},
-    {START_FEN, 1, 41},
-    {START_FEN, 2, 443},
-    {KIWIPETE_FEN, 2, 652704},
-    {BARE_KINGS_FEN, 2, 32},
-    {BARE_KINGS_FEN, 8, 56794},
-    {SHUFFLE_FEN, 4, 649},
-    {SHUFFLE_FEN, 8, 156531},
+    {START_FEN, 0, 2, 2},
+    {KIWIPETE_FEN, 0, 962, 10879},
+    {CPW3_BLACK_FEN, 0, 4, 4},
+    {MATE_IN_1_FEN, 1, 30, 30},
+    {MATE_IN_1_FEN, 2, 113, 113},
+    {MATE_IN_1_FEN, 3, 2013, 2051},
+    {STALEMATE_FEN, 1, 1, 1},
+    {STALEMATE_FEN, 2, 1, 1},
+    {STALEMATE_FEN, 3, 1, 1},
+    {MATED_FEN, 1, 1, 1},
+    {MATED_FEN, 2, 1, 1},
+    {MATED_FEN, 3, 1, 1},
+    {MATERIAL_WIN_FEN, 1, 13, 13},
+    {MATERIAL_WIN_FEN, 2, 33, 224},
+    {START_FEN, 1, 41, 41},
+    {START_FEN, 2, 443, 443},
+    {KIWIPETE_FEN, 2, 3222, 652704},
+    {BARE_KINGS_FEN, 2, 32, 32},
+    {BARE_KINGS_FEN, 8, 56794, 56794},
+    {SHUFFLE_FEN, 4, 640, 649},
+    {SHUFFLE_FEN, 8, 129395, 156531},
 };
 
 static void test_node_count_pins(void)
@@ -734,7 +736,7 @@ static void test_qsearch_multi_ply(void)
     TEST_ASSERT_TRUE(zug_move_from(first.best_move) == ZUG_SQUARE_A1);
     TEST_ASSERT_TRUE(zug_move_to(first.best_move) == ZUG_SQUARE_A2);
     TEST_ASSERT_EQUAL_INT32(835, first.score);
-    TEST_ASSERT_EQUAL_UINT64(67, first.nodes);
+    TEST_ASSERT_EQUAL_UINT64(25, first.nodes);
 }
 
 static void test_qsearch_repetition_context(void)
@@ -870,7 +872,7 @@ static void test_qsearch_determinism(void)
         TEST_ASSERT_EQUAL_UINT64(first.nodes, again.nodes);
     }
     TEST_ASSERT_EQUAL_INT32(115, first.score);
-    TEST_ASSERT_EQUAL_UINT64(10879, first.nodes);
+    TEST_ASSERT_EQUAL_UINT64(962, first.nodes);
 }
 
 static void test_best_move_legality(void)
