@@ -12,17 +12,25 @@
 #include "zug/time.h"
 #include "zug/types.h"
 
+/* Private test seam definitions (see search_internal.h). */
+bool zug_search_null_move_enabled = true;
+bool zug_search_killer_history_enabled = true;
+
 /* The worker frame bound covers the deepest full-width node, the bounded
  * qsearch, checked-frontier recursion, and its frontier leaf. */
 enum {
     ZUG_QSEARCH_MAX_PLIES = 8,
     ZUG_SEARCH_MAX_FRAME_PLY =
         ZUG_SEARCH_MAX_DEPTH + 2 * ZUG_QSEARCH_MAX_PLIES + 2,
-    ZUG_SEARCH_WORKSPACE_FRAME_COUNT = ZUG_SEARCH_MAX_FRAME_PLY + 1
+    ZUG_SEARCH_WORKSPACE_FRAME_COUNT = ZUG_SEARCH_MAX_FRAME_PLY + 1,
+    ZUG_KILLER_SLOT_COUNT = 2,
+    ZUG_HISTORY_SCORE_MAX = UINT16_MAX
 };
 
 typedef struct SearchWorkspace {
     ZugMove moves[ZUG_SEARCH_WORKSPACE_FRAME_COUNT][ZUG_MOVE_LIST_MAX];
+    ZugMove killers[ZUG_SEARCH_WORKSPACE_FRAME_COUNT][ZUG_KILLER_SLOT_COUNT];
+    uint16_t history[ZUG_COLOR_COUNT][ZUG_SQUARE_COUNT][ZUG_SQUARE_COUNT];
 } SearchWorkspace;
 
 _Static_assert((int)ZUG_SEARCH_MAX_FRAME_PLY < (int)ZUG_HISTORY_MAX,
@@ -71,35 +79,6 @@ static bool root_move_allowed(const ZugSearchRun *run, ZugMove move)
     return false;
 }
 
-/* Stored-value adjustment for mate scores (see the probe/store
- * comments below): a stored mate value is ply-independent
- * (±(ZUG_SEARCH_MATE - k) for mate distance k), converted to this
- * node's ply on probe. Non-mate values pass through unchanged. */
-static int32_t tt_probe_value(int32_t value, int ply)
-{
-    if (value >= ZUG_SEARCH_MATE_BOUND) {
-        return value - ply;
-    }
-    if (value <= -ZUG_SEARCH_MATE_BOUND) {
-        return value + ply;
-    }
-    return value;
-}
-
-/* The inverse of tt_probe_value: a node's internal mate score
- * (±(ZUG_SEARCH_MATE - ply - k)) converted to the ply-independent
- * stored form. */
-static int32_t tt_store_value(int32_t value, int ply)
-{
-    if (value >= ZUG_SEARCH_MATE_BOUND) {
-        return value + ply;
-    }
-    if (value <= -ZUG_SEARCH_MATE_BOUND) {
-        return value - ply;
-    }
-    return value;
-}
-
 /* Victim value of a capture for ordering, in the evaluation's piece
  * values (king excluded: the king is never captured). Only called on
  * captures; the lowest class covers an empty destination. En
@@ -129,6 +108,83 @@ static int capture_victim_value(const ZugPosition *pos, ZugMove move)
     return 0;
 }
 
+/* Stored-value adjustment for mate scores (see the probe/store
+ * comments below): a stored mate value is ply-independent
+ * (±(ZUG_SEARCH_MATE - k) for mate distance k), converted to this
+ * node's ply on probe. Non-mate values pass through unchanged. */
+static int32_t tt_probe_value(int32_t value, int ply)
+{
+    if (value >= ZUG_SEARCH_MATE_BOUND) {
+        return value - ply;
+    }
+    if (value <= -ZUG_SEARCH_MATE_BOUND) {
+        return value + ply;
+    }
+    return value;
+}
+
+/* The inverse of tt_probe_value: a node's internal mate score
+ * (±(ZUG_SEARCH_MATE - ply - k)) converted to the ply-independent
+ * stored form. */
+static int32_t tt_store_value(int32_t value, int ply)
+{
+    if (value >= ZUG_SEARCH_MATE_BOUND) {
+        return value + ply;
+    }
+    if (value <= -ZUG_SEARCH_MATE_BOUND) {
+        return value - ply;
+    }
+    return value;
+}
+
+static bool is_quiet_move(const ZugPosition *pos, ZugMove move)
+{
+    return !zug_move_is_capture(pos, move) &&
+           zug_move_kind(move) != ZUG_MOVE_KIND_PROMOTION;
+}
+
+static uint16_t history_score(const SearchWorkspace *workspace, ZugColor side,
+                              ZugMove move)
+{
+    if (zug_move_kind(move) == ZUG_MOVE_KIND_PROMOTION) {
+        return 0;
+    }
+    return workspace->history[side][zug_move_from(move)][zug_move_to(move)];
+}
+
+static void update_history_score(SearchWorkspace *workspace, ZugColor side,
+                                 ZugMove move, int depth, ZugSearchDebug *debug)
+{
+    uint16_t *score =
+        &workspace->history[side][zug_move_from(move)][zug_move_to(move)];
+    uint32_t increment = (uint32_t)depth * (uint32_t)depth;
+    uint32_t updated = (uint32_t)*score + increment;
+
+    *score = (uint16_t)(updated > ZUG_HISTORY_SCORE_MAX ? ZUG_HISTORY_SCORE_MAX
+                                                        : updated);
+    if (debug != NULL) {
+        ++debug->history_updates;
+    }
+}
+
+static void update_killers(SearchWorkspace *workspace, int ply, ZugMove move,
+                           ZugSearchDebug *debug)
+{
+    for (size_t slot = 0; slot < ZUG_KILLER_SLOT_COUNT; ++slot) {
+        if (workspace->killers[ply][slot] == move) {
+            return;
+        }
+    }
+
+    for (size_t slot = ZUG_KILLER_SLOT_COUNT - 1; slot > 0; --slot) {
+        workspace->killers[ply][slot] = workspace->killers[ply][slot - 1];
+    }
+    workspace->killers[ply][0] = move;
+    if (debug != NULL) {
+        ++debug->killer_updates;
+    }
+}
+
 static void move_to_front(ZugMove *moves, size_t from, size_t to)
 {
     ZugMove selected = moves[from];
@@ -137,18 +193,22 @@ static void move_to_front(ZugMove *moves, size_t from, size_t to)
     moves[to] = selected;
 }
 
-/* Reorder `moves[0..count)` in place: the TT move first (if present),
- * then captures ordered by victim value descending, then the remaining
- * quiets in generation order. Rotation keeps every class stable and
- * never emits a move twice. */
+/* Reorder `moves[0..count)` in place: the TT move first (if present), then
+ * captures ordered by victim value descending, then optional killer quiets,
+ * then remaining moves by history score descending. Rotation keeps every
+ * class stable and never emits a move twice. */
 static size_t order_moves(const ZugPosition *pos, ZugMove *moves, size_t count,
-                          ZugMove tt_move)
+                          ZugMove tt_move, SearchWorkspace *workspace, int ply,
+                          bool use_heuristics, ZugSearchDebug *debug)
 {
     static const int victim_values[] = {900, 500, 330, 320, 100};
     size_t next = 0;
 
     assert(pos != NULL);
     assert(moves != NULL);
+    assert(!use_heuristics || workspace != NULL);
+    assert(!use_heuristics || ply >= 0);
+    assert(!use_heuristics || ply <= ZUG_SEARCH_MAX_FRAME_PLY);
 
     if (tt_move != ZUG_MOVE_NONE) {
         for (size_t i = 0; i < count; ++i) {
@@ -174,8 +234,53 @@ static size_t order_moves(const ZugPosition *pos, ZugMove *moves, size_t count,
         }
     }
 
+    if (use_heuristics && zug_search_killer_history_enabled) {
+        for (size_t slot = 0; slot < ZUG_KILLER_SLOT_COUNT; ++slot) {
+            ZugMove killer = workspace->killers[ply][slot];
+
+            if (killer == ZUG_MOVE_NONE) {
+                continue;
+            }
+            for (size_t i = next; i < count; ++i) {
+                if (moves[i] == killer && is_quiet_move(pos, moves[i])) {
+                    move_to_front(moves, i, next++);
+                    if (debug != NULL) {
+                        ++debug->killer_hits;
+                    }
+                    break;
+                }
+            }
+        }
+
+        while (next < count) {
+            size_t selected = next;
+            uint16_t selected_score =
+                history_score(workspace, pos->side_to_move, moves[selected]);
+
+            for (size_t i = next + 1; i < count; ++i) {
+                uint16_t score =
+                    history_score(workspace, pos->side_to_move, moves[i]);
+
+                if (score > selected_score) {
+                    selected = i;
+                    selected_score = score;
+                }
+            }
+            if (selected != next) {
+                move_to_front(moves, selected, next);
+                if (debug != NULL) {
+                    ++debug->history_reorders;
+                }
+            }
+            ++next;
+        }
+    }
+
     return count;
 }
+
+_Static_assert((int)ZUG_SEARCH_MAX_FRAME_PLY < (int)ZUG_HISTORY_MAX,
+               "search workspace plies must fit in history");
 
 static bool side_to_move_in_check(const ZugPosition *pos)
 {
@@ -184,6 +289,36 @@ static bool side_to_move_in_check(const ZugPosition *pos)
         zug_bb_lsb(pos->pieces[ZUG_KING] & pos->colors[pos->side_to_move]);
 
     return zug_position_square_attacked(pos, king_square, enemy);
+}
+
+/* Build a private virtual-null position for null-move pruning.
+ * Copies the parent position, toggles side to move, clears en passant,
+ * and recomputes the hash. The caller's position is never mutated.
+ * The virtual position is not a legal game move and must not be pushed
+ * into ZugHistory. */
+static void build_null_position(const ZugPosition *pos, ZugPosition *out)
+{
+    *out = *pos;
+    out->side_to_move = (ZugColor)(1 - out->side_to_move);
+    out->en_passant_square = ZUG_SQUARE_NONE;
+    out->hash = zug_position_hash(out);
+}
+
+static bool null_move_eligible(const ZugPosition *pos, int depth, int32_t alpha,
+                               int32_t beta, int ply, bool repetition_sensitive,
+                               size_t legal_count)
+{
+    return ply > 0 && depth >= 4 && !side_to_move_in_check(pos) &&
+           !repetition_sensitive &&
+           (((pos->pieces[ZUG_QUEEN] | pos->pieces[ZUG_ROOK]) &
+             pos->colors[pos->side_to_move]) != 0) &&
+           alpha > -ZUG_SEARCH_MATE_BOUND && beta < ZUG_SEARCH_MATE_BOUND &&
+           depth - 1 - 2 >= 0 && legal_count > 0;
+}
+
+static bool null_score_is_mate_discardable(int32_t score)
+{
+    return score >= ZUG_SEARCH_MATE_BOUND;
 }
 
 /* Evaluate a hard frontier leaf after a checked node exhausts its
@@ -255,7 +390,8 @@ static int32_t qsearch_frontier_score(ZugPosition *pos, int ply,
     }
 
     best = -ZUG_SEARCH_INF;
-    count = order_moves(pos, moves, count, ZUG_MOVE_NONE);
+    count =
+        order_moves(pos, moves, count, ZUG_MOVE_NONE, NULL, ply, false, NULL);
     for (size_t i = 0; i < count; ++i) {
         ZugUndo undo;
         bool pushed;
@@ -344,7 +480,8 @@ static int32_t qsearch_node(ZugPosition *pos, int32_t alpha, int32_t beta,
         if (!in_check) {
             return best;
         }
-        count = order_moves(pos, moves, count, ZUG_MOVE_NONE);
+        count = order_moves(pos, moves, count, ZUG_MOVE_NONE, NULL, ply, false,
+                            NULL);
         for (size_t i = 0; i < count; ++i) {
             ZugUndo undo;
             int32_t score;
@@ -372,7 +509,8 @@ static int32_t qsearch_node(ZugPosition *pos, int32_t alpha, int32_t beta,
         return best;
     }
 
-    count = order_moves(pos, moves, count, ZUG_MOVE_NONE);
+    count =
+        order_moves(pos, moves, count, ZUG_MOVE_NONE, NULL, ply, false, NULL);
     for (size_t i = 0; i < count; ++i) {
         ZugUndo undo;
         int32_t score;
@@ -429,18 +567,22 @@ static int32_t
 // NOLINTNEXTLINE(misc-no-recursion)
 search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
             ZugHistory *history, ZugTranspositionTable *table,
-            bool repetition_sensitive, SearchWorkspace *workspace,
-            uint64_t *nodes, ZugSearchDebug *debug, ZugSearchRun *run,
-            bool *repetition_out, ZugMove *best_move_out)
+            bool repetition_sensitive, bool virtual_pass, bool null_subtree,
+            SearchWorkspace *workspace, uint64_t *nodes, ZugSearchDebug *debug,
+            ZugSearchRun *run, bool *null_cutoff_out, bool *repetition_out,
+            ZugMove *best_move_out)
 {
     ZugMove *moves = workspace_moves(workspace, ply);
 
+    assert(null_cutoff_out != NULL);
     assert(repetition_out != NULL);
+    *null_cutoff_out = false;
     *repetition_out = false;
     size_t count;
     ZugMove tt_move = ZUG_MOVE_NONE;
     int32_t best;
     int32_t alpha_at_entry;
+    bool received_null_cutoff = false;
 
     *best_move_out = ZUG_MOVE_NONE;
     if (!search_run_enter(run, nodes)) {
@@ -448,8 +590,20 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
     }
 
     /* 1. Repetition: a draw is path-dependent, so it is checked
-     * before the table and its result is never stored. */
-    if (zug_is_repetition(history, pos->hash, 3)) {
+     * before the table and its result is never stored. The virtual
+     * null node skips this check exactly once because its copied hash
+     * may happen to match a real historical position. After the first
+     * real move below the virtual node, normal checks resume. */
+    if (null_subtree && !virtual_pass && debug != NULL) {
+        ++debug->null_subtree_repetition_checks;
+        if (zug_history_occurrences(history, pos->hash) > 1) {
+            ++debug->null_subtree_historical_occurrences;
+        }
+    }
+    if (!virtual_pass && zug_is_repetition(history, pos->hash, 3)) {
+        if (null_subtree && debug != NULL) {
+            ++debug->null_subtree_repetition_hits;
+        }
         *repetition_out = true;
         return 0;
     }
@@ -458,9 +612,12 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
      * (±(ZUG_SEARCH_MATE - k), see the store below) and are
      * re-adjusted to this node's ply before the bound comparisons; a
      * hit of sufficient depth is returned directly under its bound.
-     * A line whose history contains a repeated position bypasses the
-     * table because descendants are path-dependent even when this node
-     * is not itself repeated. */
+     * When the bound does not apply, the entry's move is still
+     * remembered and searched first (the ordering's TT move): the
+     * full-key match means the move is legal in this exact position
+     * (the position that stored it). A line whose history contains a
+     * repeated position bypasses the table because descendants are
+     * path-dependent even when this node is not itself repeated. */
     if (table != NULL && depth > 0 && !repetition_sensitive) {
         ZugTTEntry entry;
 
@@ -488,6 +645,9 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
     } else if (table != NULL && depth > 0 && repetition_sensitive &&
                debug != NULL) {
         ++debug->repetition_sensitive_tt_bypasses;
+        if (null_subtree) {
+            ++debug->null_subtree_tt_bypasses;
+        }
     }
 
     /* 3. Move generation; a count of zero means checkmate (the king
@@ -510,19 +670,112 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
                             run);
     }
 
-    /* 5. Recursion over the ordered moves: the TT move first, then
-     * captures by victim value, then quiets in generation order. The
-     * strict > comparison keeps the FIRST move achieving the best
-     * score, making the result deterministic and pinnable. */
+    /* 4b. Null-move pruning. A private lower-bound pruning attempt,
+     * not a legal chess move. Eligible only when:
+     *   - not at the root (ply > 0);
+     *   - depth >= 4;
+     *   - side to move is not in check;
+     *   - the line is not repetition-sensitive;
+     *   - the side to move owns at least one rook or queen
+     *     (conservative zugzwang avoidance for pawn-only, king-only,
+     *     and minor-piece-only endings);
+     *   - the search window is not mate-sensitive;
+     *   - the test seam is enabled.
+     *
+     * The virtual-null position is a private copy with side toggled
+     * and en passant cleared. Its hash is NOT pushed into history to
+     * prevent false threefold repetition. The null subtree is marked
+     * repetition_sensitive to bypass full-depth TT probes and stores.
+     * The immediate virtual node skips the normal repetition lookup
+     * exactly once (virtual_pass = true); descendants resume normal
+     * checks.
+     *
+     * R = 2 (fixed). The null window is [-beta, -beta + 1]. A
+     * returned parent score >= beta is a fail-high lower-bound cutoff.
+     * A mate-range null score (>= ZUG_SEARCH_MATE_BOUND) is discarded
+     * to preserve mate distances. */
+    if (zug_search_null_move_enabled &&
+        null_move_eligible(pos, depth, alpha, beta, ply, repetition_sensitive,
+                           count)) {
+        const int R = 2;
+
+        if (debug != NULL) {
+            ++debug->null_attempts;
+        }
+        const int null_depth = depth - 1 - R;
+        ZugPosition null_pos;
+        ZugMove null_child_best = ZUG_MOVE_NONE;
+        int32_t null_score;
+        bool null_child_cutoff = false;
+        bool null_child_repetition = false;
+
+        assert(null_depth >= 0);
+
+        if (debug != NULL) {
+            debug->null_history_count_before = history->count;
+        }
+        build_null_position(pos, &null_pos);
+        if (debug != NULL) {
+            if (!debug->has_null_hash) {
+                debug->has_null_hash = true;
+                debug->null_hash = null_pos.hash;
+                debug->null_parent_position = *pos;
+            }
+        }
+        null_score = -search_node(
+            &null_pos, null_depth, -beta, -beta + 1, ply + 1, history, table,
+            true, true, true, workspace, nodes, debug, run, &null_child_cutoff,
+            &null_child_repetition, &null_child_best);
+        if (null_score_is_mate_discardable(null_score)) {
+            /* Mate-range null results are discarded. Ordinary legal
+             * search continues to preserve mate distances. */
+            if (debug != NULL) {
+                ++debug->null_mate_discards;
+            }
+        } else if (null_child_repetition) {
+            if (debug != NULL) {
+                ++debug->null_repetition_discards;
+            }
+        } else if (null_score >= beta) {
+            /* Fail-high lower-bound cutoff. No null-derived TT entry
+             * is written. The parent's best move remains whatever
+             * real move selected it (the null cutoff returns before
+             * the move loop). */
+            if (debug != NULL) {
+                ++debug->null_cutoffs;
+                debug->has_null_cutoff = true;
+                debug->null_cutoff_hash = pos->hash;
+                debug->null_cutoff_depth = (int16_t)depth;
+                debug->null_cutoff_alpha = alpha;
+                debug->null_cutoff_beta = beta;
+                debug->null_cutoff_score = null_score;
+                debug->null_cutoff_position = *pos;
+            }
+            *null_cutoff_out = true;
+            if (debug != NULL) {
+                debug->null_history_count_after = history->count;
+            }
+            return null_score;
+        }
+        if (debug != NULL) {
+            debug->null_history_count_after = history->count;
+        }
+    }
+
+    /* 5. Recursion over the ordered moves. The strict > comparison
+     * keeps the FIRST move achieving the best score, making the
+     * result deterministic and pinnable. */
     alpha_at_entry = alpha;
     best = -ZUG_SEARCH_INF;
-    count = order_moves(pos, moves, count, tt_move);
+    count =
+        order_moves(pos, moves, count, tt_move, workspace, ply, true, debug);
     for (size_t i = 0; i < count; ++i) {
         ZugUndo undo;
         ZugMove child_best = ZUG_MOVE_NONE;
         int32_t score;
         bool pushed;
         bool child_repetition_sensitive;
+        bool child_null_cutoff = false;
         bool child_repetition = false;
 
         if (ply == 0 && !root_move_allowed(run, moves[i])) {
@@ -535,14 +788,30 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
             (pushed && zug_history_occurrences(history, pos->hash) >= 2);
         score = -search_node(
             pos, depth - 1, -beta, -alpha, ply + 1, history, table,
-            child_repetition_sensitive, workspace, nodes, debug, run,
-            &child_repetition, &child_best);
+            child_repetition_sensitive, false, null_subtree, workspace, nodes,
+            debug, run, &child_null_cutoff, &child_repetition, &child_best);
         if (pushed) {
             zug_history_pop(history);
         }
         zug_position_unmake(pos, moves[i], &undo);
         if (child_repetition) {
             *repetition_out = true;
+        }
+        if (child_null_cutoff) {
+            received_null_cutoff = true;
+            if (debug != NULL) {
+                ++debug->null_cutoff_parent_receives;
+                if (!debug->has_null_cutoff_parent) {
+                    debug->has_null_cutoff_parent = true;
+                    debug->null_cutoff_parent_hash = pos->hash;
+                    debug->null_cutoff_parent_depth = (int16_t)depth;
+                    debug->null_cutoff_parent_alpha = alpha;
+                    debug->null_cutoff_parent_beta = beta;
+                    debug->null_cutoff_parent_score = score;
+                    debug->null_cutoff_parent_move = moves[i];
+                    debug->null_cutoff_parent_position = *pos;
+                }
+            }
         }
 
         if (score > best) {
@@ -553,6 +822,15 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
             alpha = score;
         }
         if (alpha >= beta) {
+            if (zug_search_killer_history_enabled && !null_subtree &&
+                is_quiet_move(pos, moves[i])) {
+                if (debug != NULL) {
+                    ++debug->killer_history_cutoffs;
+                }
+                update_killers(workspace, ply, moves[i], debug);
+                update_history_score(workspace, pos->side_to_move, moves[i],
+                                     depth, debug);
+            }
             break;
         }
     }
@@ -568,6 +846,10 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
      * stored (path-dependent; the repetition check above returns
      * before this point). |value| <= ZUG_SEARCH_MATE + MAX_DEPTH =
      * 100128, far inside int32_t. */
+    if (table != NULL && depth > 0 && repetition_sensitive && null_subtree &&
+        debug != NULL) {
+        ++debug->null_subtree_tt_store_blocks;
+    }
     if (table != NULL && depth > 0 && !repetition_sensitive) {
         ZugTTFlag flag = ZUG_TT_FLAG_EXACT;
         int32_t stored = tt_store_value(best, ply);
@@ -576,6 +858,10 @@ search_node(ZugPosition *pos, int depth, int32_t alpha, int32_t beta, int ply,
             flag = ZUG_TT_FLAG_UPPER;
         } else if (best >= beta) {
             flag = ZUG_TT_FLAG_LOWER;
+        }
+        if (received_null_cutoff && debug != NULL &&
+            flag == ZUG_TT_FLAG_LOWER) {
+            ++debug->null_cutoff_parent_lower_stores;
         }
         zug_tt_store(table, pos->hash, *best_move_out, stored, (int16_t)depth,
                      flag);
@@ -594,6 +880,7 @@ static void search_windowed_history_debug(
     SearchWorkspace workspace = {0};
     ZugMove best_move = ZUG_MOVE_NONE;
     uint64_t nodes = 0;
+    bool null_cutoff = false;
     bool repetition = false;
 
     assert(pos != NULL);
@@ -613,8 +900,8 @@ static void search_windowed_history_debug(
     working = *pos;
     history = *initial_history;
     result->score = search_node(
-        &working, depth, alpha, beta, 0, &history, table, false, &workspace,
-        &nodes, debug, NULL, &repetition, &best_move);
+        &working, depth, alpha, beta, 0, &history, table, false, false, false,
+        &workspace, &nodes, debug, NULL, &null_cutoff, &repetition, &best_move);
     result->best_move = best_move;
     result->nodes = nodes;
 }
@@ -653,6 +940,7 @@ void zug_search_windowed_history_child_debug(
     ZugMove child_best = ZUG_MOVE_NONE;
     SearchWorkspace workspace = {0};
     uint64_t nodes = 0;
+    bool null_cutoff = false;
     bool repetition = false;
 
     assert(parent != NULL);
@@ -675,8 +963,8 @@ void zug_search_windowed_history_child_debug(
     assert(zug_history_push(&history, child.hash));
     result->score =
         -search_node(&child, depth - 1, -beta, -alpha, 1, &history, table,
-                     false, &workspace, &nodes, debug, NULL, &repetition,
-                     &child_best);
+                     false, false, false, &workspace, &nodes, debug, NULL,
+                     &null_cutoff, &repetition, &child_best);
     result->best_move = child_best;
     result->nodes = nodes;
 }
@@ -691,6 +979,7 @@ void zug_search_windowed_controlled(const ZugPosition *pos, int depth,
     SearchWorkspace workspace = {0};
     ZugMove best_move = ZUG_MOVE_NONE;
     uint64_t nodes = 0;
+    bool null_cutoff = false;
     bool repetition = false;
 
     assert(pos != NULL);
@@ -700,8 +989,8 @@ void zug_search_windowed_controlled(const ZugPosition *pos, int depth,
     working = *pos;
     zug_history_init(&history, working.hash);
     result->score = search_node(
-        &working, depth, alpha, beta, 0, &history, table, false, &workspace,
-        &nodes, NULL, run, &repetition, &best_move);
+        &working, depth, alpha, beta, 0, &history, table, false, false, false,
+        &workspace, &nodes, NULL, run, &null_cutoff, &repetition, &best_move);
     result->best_move = best_move;
     result->nodes = nodes;
 }
@@ -711,6 +1000,32 @@ void zug_search_windowed(const ZugPosition *pos, int depth, int32_t alpha,
                          ZugSearchResult *result)
 {
     zug_search_windowed_debug(pos, depth, alpha, beta, table, result, NULL);
+}
+
+bool zug_search_null_move_eligible_for_test(const ZugPosition *pos, int depth,
+                                            int32_t alpha, int32_t beta,
+                                            int ply, bool repetition_sensitive)
+{
+    ZugMove moves[ZUG_MOVE_LIST_MAX];
+    size_t legal_count;
+
+    assert(pos != NULL);
+    legal_count = zug_move_gen_legal(pos, moves, ZUG_MOVE_LIST_MAX);
+    return null_move_eligible(pos, depth, alpha, beta, ply,
+                              repetition_sensitive, legal_count);
+}
+
+bool zug_search_null_score_is_mate_discardable_for_test(int32_t score)
+{
+    return null_score_is_mate_discardable(score);
+}
+
+void zug_search_build_null_position_for_test(const ZugPosition *pos,
+                                             ZugPosition *out)
+{
+    assert(pos != NULL);
+    assert(out != NULL);
+    build_null_position(pos, out);
 }
 
 void zug_search_extract_pv(const ZugPosition *pos,
