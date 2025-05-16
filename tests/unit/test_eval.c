@@ -30,7 +30,17 @@ static int32_t hand_total(const ZugEvalTrace *trace)
 {
     return (trace->material.white - trace->material.black) +
            (trace->piece_square.white - trace->piece_square.black) +
-           (trace->tempo.white - trace->tempo.black);
+           (trace->doubled_pawns.white - trace->doubled_pawns.black) +
+           (trace->isolated_pawns.white - trace->isolated_pawns.black) +
+           (trace->passed_pawns.white - trace->passed_pawns.black) +
+           (trace->bishop_pair.white - trace->bishop_pair.black) +
+           (trace->tempo.white - trace->tempo.black) +
+           (trace->mobility.white - trace->mobility.black) +
+           (trace->king_safety.white - trace->king_safety.black) +
+           (trace->pawn_shield.white - trace->pawn_shield.black) +
+           (trace->endgame_phase.white - trace->endgame_phase.black) +
+           (trace->passed_advancement.white - trace->passed_advancement.black) +
+           (trace->rook_open_file.white - trace->rook_open_file.black);
 }
 
 static char swap_case(char c)
@@ -107,12 +117,31 @@ static void test_startpos_is_zero(void)
      * black contribution. */
     TEST_ASSERT_EQUAL_INT32(trace.material.white, trace.material.black);
     TEST_ASSERT_EQUAL_INT32(trace.piece_square.white, trace.piece_square.black);
+    TEST_ASSERT_EQUAL_INT32(trace.doubled_pawns.white,
+                            trace.doubled_pawns.black);
+    TEST_ASSERT_EQUAL_INT32(trace.isolated_pawns.white,
+                            trace.isolated_pawns.black);
+    TEST_ASSERT_EQUAL_INT32(trace.passed_pawns.white, trace.passed_pawns.black);
+    TEST_ASSERT_EQUAL_INT32(trace.bishop_pair.white, trace.bishop_pair.black);
     TEST_ASSERT_EQUAL_INT32(10, trace.tempo.white);
     TEST_ASSERT_EQUAL_INT32(0, trace.tempo.black);
+    TEST_ASSERT_EQUAL_INT32(trace.mobility.white, trace.mobility.black);
+    TEST_ASSERT_EQUAL_INT32(trace.pawn_shield.white, trace.pawn_shield.black);
+    TEST_ASSERT_EQUAL_INT32(trace.endgame_phase.white,
+                            trace.endgame_phase.black);
+    TEST_ASSERT_EQUAL_INT32(trace.passed_advancement.white,
+                            trace.passed_advancement.black);
+    TEST_ASSERT_EQUAL_INT32(trace.rook_open_file.white,
+                            trace.rook_open_file.black);
 
     /* Classical material sanity:
      * 8*100 + 2*320 + 2*330 + 2*500 + 900 = 4000. */
     TEST_ASSERT_EQUAL_INT32(4000, trace.material.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.doubled_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.isolated_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.white);
+    /* Both sides own the bishop pair in the starting position. */
+    TEST_ASSERT_EQUAL_INT32(50, trace.bishop_pair.white);
 
     TEST_ASSERT_EQUAL_INT32(10, zug_eval(&pos));
     TEST_ASSERT_EQUAL_INT32(10, zug_eval_trace_total(&trace));
@@ -165,13 +194,13 @@ static void test_piece_square_goldens(void)
     zug_eval_trace(&pos, &trace);
     TEST_ASSERT_EQUAL_INT32(10, trace.piece_square.white);
     TEST_ASSERT_EQUAL_INT32(0, trace.piece_square.black);
-    TEST_ASSERT_EQUAL_INT32(340, zug_eval(&pos));
+    TEST_ASSERT_EQUAL_INT32(356, zug_eval(&pos));
 
     load_fen("4k3/8/8/8/8/8/8/N3K3 w - - 0 1", &pos);
     zug_eval_trace(&pos, &trace);
     TEST_ASSERT_EQUAL_INT32(-50, trace.piece_square.white);
     TEST_ASSERT_EQUAL_INT32(0, trace.piece_square.black);
-    TEST_ASSERT_EQUAL_INT32(280, zug_eval(&pos));
+    TEST_ASSERT_EQUAL_INT32(284, zug_eval(&pos));
 
     /* White pawn e4: pawn table e4 = +20. */
     load_fen("4k3/8/8/8/4P3/8/8/4K3 w - - 0 1", &pos);
@@ -189,15 +218,132 @@ static void test_piece_square_goldens(void)
 
 /* ---- doubled pawns ---- */
 
+static void test_doubled_pawns(void)
+{
+    ZugPosition pos;
+    ZugEvalTrace trace;
+
+    /* White has exactly one file (d) with two pawns. */
+    load_fen("4k3/8/8/8/8/3P4/3P4/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(-50, trace.doubled_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.doubled_pawns.black);
+
+    /* A tripled file costs two penalties. */
+    load_fen("4k3/8/8/3P4/3P4/3P4/8/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(-100, trace.doubled_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.doubled_pawns.black);
+
+    /* Mirrored for Black. */
+    load_fen("4k3/8/3p4/3p4/8/8/8/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(0, trace.doubled_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(-50, trace.doubled_pawns.black);
+}
 
 /* ---- isolated pawns ---- */
 
+static void test_isolated_pawns(void)
+{
+    ZugPosition pos;
+    ZugEvalTrace trace;
+
+    /* A pawn pair on adjacent files is NOT isolated. */
+    load_fen("4k3/8/8/8/1P6/P7/8/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(0, trace.isolated_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.isolated_pawns.black);
+
+    /* Pawns on a2 and c2 have no friendly pawn on an adjacent file:
+     * two isolated pawns. */
+    load_fen("4k3/8/8/8/8/8/P1P5/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(-100, trace.isolated_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.isolated_pawns.black);
+
+    /* Edge file: h2 has only one adjacent file (g), empty here. */
+    load_fen("4k3/8/8/8/8/8/7P/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(-50, trace.isolated_pawns.white);
+
+    /* Mirrored for Black (f3, adjacent files e and g empty). */
+    load_fen("4k3/8/8/8/8/5p2/8/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(0, trace.isolated_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(-50, trace.isolated_pawns.black);
+}
 
 /* ---- passed pawns ---- */
 
+static void test_passed_pawns(void)
+{
+    ZugPosition pos;
+    ZugEvalTrace trace;
+
+    /* White pawn e4 with no black pawns at all: passed. */
+    load_fen("4k3/8/8/8/4P3/8/8/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(50, trace.passed_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.black);
+
+    /* An enemy pawn ahead on an adjacent file (d6) blocks the
+     * passed status. */
+    load_fen("4k3/8/3p4/8/4P3/8/8/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.white);
+
+    /* An enemy pawn BEHIND (d3, below e4) does not block it; the d3
+     * pawn is itself passed toward rank 1 (no white pawns). */
+    load_fen("4k3/8/8/8/4P3/3p4/8/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(50, trace.passed_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(50, trace.passed_pawns.black);
+
+    /* An enemy pawn directly ahead on the same file blocks both. */
+    load_fen("4k3/8/8/3p4/3P4/8/8/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.black);
+
+    /* Mirrored for Black: e5 is passed toward rank 1; a white pawn
+     * ahead of it (d3, toward rank 1) blocks it. */
+    load_fen("4k3/8/8/4p3/8/8/8/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(50, trace.passed_pawns.black);
+
+    load_fen("4k3/8/8/4p3/8/3P4/8/4K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.black);
+}
 
 /* ---- bishop pair ---- */
 
+static void test_bishop_pair(void)
+{
+    ZugPosition pos;
+    ZugEvalTrace trace;
+
+    /* White with both bishops vs. Black with one. */
+    load_fen("4k3/8/8/8/8/5b2/8/2B1KB2 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(50, trace.bishop_pair.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.bishop_pair.black);
+
+    /* Both sides with the pair. */
+    load_fen("4k3/8/b7/8/8/5b2/8/2B1KB2 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(50, trace.bishop_pair.white);
+    TEST_ASSERT_EQUAL_INT32(50, trace.bishop_pair.black);
+
+    /* One bishop each: no pair. */
+    load_fen("4k3/8/8/8/8/5b2/8/2B1K3 w - - 0 1", &pos);
+    zug_eval_trace(&pos, &trace);
+    TEST_ASSERT_EQUAL_INT32(0, trace.bishop_pair.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.bishop_pair.black);
+}
 
 /* ---- trace sums to the scalar ---- */
 
@@ -274,9 +420,9 @@ static void test_mirror_symmetry(void)
     /* Pawn structure remains a color-negation relationship, with the
      * side-to-move tempo mirrored by the transformed position. */
     load_fen("4k3/8/8/8/4P3/8/8/4K3 w - - 0 1", &pos);
-    TEST_ASSERT_EQUAL_INT32(130, zug_eval(&pos));
+    TEST_ASSERT_EQUAL_INT32(154, zug_eval(&pos));
     load_fen("4k3/8/8/4p3/8/8/8/4K3 b - - 0 1", &pos);
-    TEST_ASSERT_EQUAL_INT32(-130, zug_eval(&pos));
+    TEST_ASSERT_EQUAL_INT32(-154, zug_eval(&pos));
     check_mirror_pair("4k3/8/8/8/4P3/8/8/4K3 w - - 0 1");
 
     /* Asymmetric material. */
@@ -297,23 +443,42 @@ static void test_golden_totals(void)
     ZugPosition pos;
     ZugEvalTrace trace;
 
-    /* Kiwipete: material even (4000/4000), PST 130/25, tempo 10. */
+    /* Kiwipete: material even (4000/4000), PST 130/25, no doubled,
+     * no isolated, no passed, bishop pair both sides; total 105. */
     load_fen(KIWIPETE_FEN, &pos);
     zug_eval_trace(&pos, &trace);
     TEST_ASSERT_EQUAL_INT32(4000, trace.material.white);
     TEST_ASSERT_EQUAL_INT32(4000, trace.material.black);
     TEST_ASSERT_EQUAL_INT32(130, trace.piece_square.white);
     TEST_ASSERT_EQUAL_INT32(25, trace.piece_square.black);
-    TEST_ASSERT_EQUAL_INT32(115, zug_eval(&pos));
+    TEST_ASSERT_EQUAL_INT32(0, trace.doubled_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.doubled_pawns.black);
+    TEST_ASSERT_EQUAL_INT32(0, trace.isolated_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.isolated_pawns.black);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.black);
+    TEST_ASSERT_EQUAL_INT32(50, trace.bishop_pair.white);
+    TEST_ASSERT_EQUAL_INT32(50, trace.bishop_pair.black);
+    TEST_ASSERT_EQUAL_INT32(126, zug_eval(&pos));
 
-    /* CPW3: material even (800/800), PST -35/-15, tempo 10. */
+    /* CPW3: material even (800/800), PST -35/-15, three isolated
+     * white pawns vs. one isolated black pawn, nothing passed;
+     * total -120. */
     load_fen(CPW3_FEN, &pos);
     zug_eval_trace(&pos, &trace);
     TEST_ASSERT_EQUAL_INT32(800, trace.material.white);
     TEST_ASSERT_EQUAL_INT32(800, trace.material.black);
     TEST_ASSERT_EQUAL_INT32(-35, trace.piece_square.white);
     TEST_ASSERT_EQUAL_INT32(-15, trace.piece_square.black);
-    TEST_ASSERT_EQUAL_INT32(-10, zug_eval(&pos));
+    TEST_ASSERT_EQUAL_INT32(0, trace.doubled_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.doubled_pawns.black);
+    TEST_ASSERT_EQUAL_INT32(-150, trace.isolated_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(-50, trace.isolated_pawns.black);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.passed_pawns.black);
+    TEST_ASSERT_EQUAL_INT32(0, trace.bishop_pair.white);
+    TEST_ASSERT_EQUAL_INT32(0, trace.bishop_pair.black);
+    TEST_ASSERT_EQUAL_INT32(-137, zug_eval(&pos));
 }
 
 /* ---- determinism ---- */
@@ -360,6 +525,10 @@ int main(void)
     RUN_TEST(test_startpos_is_zero);
     RUN_TEST(test_material_goldens);
     RUN_TEST(test_piece_square_goldens);
+    RUN_TEST(test_doubled_pawns);
+    RUN_TEST(test_isolated_pawns);
+    RUN_TEST(test_passed_pawns);
+    RUN_TEST(test_bishop_pair);
     RUN_TEST(test_trace_sums_to_scalar);
     RUN_TEST(test_side_to_move_tempo);
     RUN_TEST(test_mirror_symmetry);
