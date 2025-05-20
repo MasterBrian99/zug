@@ -20,6 +20,7 @@ option(ZUG_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(CompilerWarnings)
+find_package(Threads REQUIRED)
 
 add_subdirectory(third_party/unity)
 add_subdirectory(src)

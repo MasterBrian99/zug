@@ -17,7 +17,6 @@ add_library(zug_core STATIC
             core/search.c
             core/search_iterative.c
             core/time.c
-            core/time_control.c
             core/transposition.c
             core/types.c
             core/version.c)
@@ -27,3 +26,11 @@ target_include_directories(
          ${CMAKE_CURRENT_BINARY_DIR}/include)
 target_compile_definitions(zug_core PRIVATE _POSIX_C_SOURCE=200809L)
 zug_apply_warnings(zug_core)
+
+add_library(zug_protocol STATIC
+            protocol/controller.c
+            protocol/protocol.c)
+find_package(Threads REQUIRED)
+target_link_libraries(zug_protocol PUBLIC zug_core Threads::Threads)
+target_include_directories(zug_protocol PUBLIC ${PROJECT_SOURCE_DIR}/include)
+zug_apply_warnings(zug_protocol)

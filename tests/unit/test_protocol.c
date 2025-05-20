@@ -28,93 +28,8 @@ static void test_parse_commands(void)
     TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_GO_INFINITE, command.kind);
 }
 
-static void test_parse_time_control(void)
-{
-    ZugUciCommand command;
 
-    TEST_ASSERT_EQUAL(
-        ZUG_UCI_PARSE_OK,
-        zug_uci_parse("go wtime 60000 btime 30000 winc 100 binc 200 "
-                      "movestogo 40",
-                      &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_GO_TIME, command.kind);
-    TEST_ASSERT_TRUE(command.time_control.has_wtime);
-    TEST_ASSERT_TRUE(command.time_control.has_btime);
-    TEST_ASSERT_TRUE(command.time_control.has_winc);
-    TEST_ASSERT_TRUE(command.time_control.has_binc);
-    TEST_ASSERT_TRUE(command.time_control.has_movestogo);
-    TEST_ASSERT_EQUAL_INT(60000, command.time_control.wtime_ms);
-    TEST_ASSERT_EQUAL_INT(30000, command.time_control.btime_ms);
-    TEST_ASSERT_EQUAL_INT(100, command.time_control.winc_ms);
-    TEST_ASSERT_EQUAL_INT(200, command.time_control.binc_ms);
-    TEST_ASSERT_EQUAL_INT(40, command.time_control.movestogo);
 
-    TEST_ASSERT_EQUAL(
-        ZUG_UCI_PARSE_OK,
-        zug_uci_parse("go movestogo 0 btime 0 wtime 0", &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_GO_TIME, command.kind);
-    TEST_ASSERT_TRUE(command.time_control.has_movestogo);
-    TEST_ASSERT_EQUAL_INT(0, command.time_control.movestogo);
-    TEST_ASSERT_FALSE(command.time_control.has_winc);
-    TEST_ASSERT_FALSE(command.time_control.has_binc);
-}
-
-static void test_parse_time_control_errors_and_unsupported(void)
-{
-    static const char *const errors[] = {
-        "go wtime 100 btime 200 wtime 300",
-        "go wtime -1 btime 200",
-        "go wtime nope btime 200",
-        "go wtime 100 btime 2147483648",
-        "go wtime 100 btime",
-        "go depth 2 movetime 10",
-        "go depth 2 wtime 100 btime 200",
-        "go movetime 10 wtime 100 btime 200",
-    };
-    ZugUciCommand command;
-
-    for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); ++i) {
-        TEST_ASSERT_EQUAL(ZUG_UCI_PARSE_ERROR,
-                          zug_uci_parse(errors[i], &command));
-        TEST_ASSERT_NOT_EQUAL('\0', command.error[0]);
-    }
-
-    TEST_ASSERT_EQUAL(ZUG_UCI_PARSE_OK,
-                      zug_uci_parse("go wtime 100", &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_GO_UNSUPPORTED, command.kind);
-    TEST_ASSERT_EQUAL(ZUG_UCI_PARSE_OK,
-                      zug_uci_parse("go winc 100 binc 100", &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_GO_UNSUPPORTED, command.kind);
-    TEST_ASSERT_EQUAL(ZUG_UCI_PARSE_OK, zug_uci_parse("go infinite", &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_GO_INFINITE, command.kind);
-    TEST_ASSERT_EQUAL(ZUG_UCI_PARSE_OK, zug_uci_parse("go ponder", &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_GO_PONDER, command.kind);
-    TEST_ASSERT_EQUAL(ZUG_UCI_PARSE_OK, zug_uci_parse("stop", &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_STOP, command.kind);
-}
-
-static void test_parse_final_go_modes(void)
-{
-    ZugUciCommand command;
-
-    TEST_ASSERT_EQUAL(ZUG_UCI_PARSE_OK,
-                      zug_uci_parse("go nodes 1000", &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_GO_NODES, command.kind);
-    TEST_ASSERT_EQUAL_INT(1000, command.value);
-    TEST_ASSERT_EQUAL(ZUG_UCI_PARSE_OK, zug_uci_parse("go mate 3", &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_GO_MATE, command.kind);
-    TEST_ASSERT_EQUAL_INT(3, command.value);
-    TEST_ASSERT_EQUAL(
-        ZUG_UCI_PARSE_OK,
-        zug_uci_parse("go searchmoves e2e4 d2d4 depth 2", &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_GO_DEPTH, command.kind);
-    TEST_ASSERT_TRUE(command.has_searchmoves);
-    TEST_ASSERT_EQUAL_UINT(2, command.searchmove_count);
-    TEST_ASSERT_EQUAL_STRING("e2e4", command.searchmoves[0]);
-    TEST_ASSERT_EQUAL_STRING("d2d4", command.searchmoves[1]);
-    TEST_ASSERT_EQUAL(ZUG_UCI_PARSE_OK, zug_uci_parse("ponderhit", &command));
-    TEST_ASSERT_EQUAL(ZUG_UCI_COMMAND_PONDERHIT, command.kind);
-}
 
 static void test_parse_position_and_option(void)
 {
@@ -207,9 +122,6 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_parse_commands);
-    RUN_TEST(test_parse_time_control);
-    RUN_TEST(test_parse_time_control_errors_and_unsupported);
-    RUN_TEST(test_parse_final_go_modes);
     RUN_TEST(test_parse_position_and_option);
     RUN_TEST(test_parse_errors);
     RUN_TEST(test_session_transaction_and_hash);

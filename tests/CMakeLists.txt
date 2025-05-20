@@ -123,3 +123,9 @@ zug_apply_warnings(test_time_control)
 
 add_test(NAME test_time_control COMMAND test_time_control)
 set_tests_properties(test_time_control PROPERTIES LABELS unit)
+add_executable(test_protocol unit/test_protocol.c)
+target_link_libraries(test_protocol PRIVATE unity zug_protocol)
+zug_apply_warnings(test_protocol)
+
+add_test(NAME test_protocol COMMAND test_protocol)
+set_tests_properties(test_protocol PROPERTIES LABELS unit)
