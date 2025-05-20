@@ -110,3 +110,10 @@ zug_apply_warnings(test_search)
 
 add_test(NAME test_search COMMAND test_search)
 set_tests_properties(test_search PROPERTIES LABELS unit)
+add_executable(test_timed unit/test_timed.c)
+target_link_libraries(test_timed PRIVATE unity zug_core)
+target_include_directories(test_timed PRIVATE ${PROJECT_SOURCE_DIR}/src/core)
+zug_apply_warnings(test_timed)
+
+add_test(NAME test_timed COMMAND test_timed)
+set_tests_properties(test_timed PROPERTIES LABELS unit)
