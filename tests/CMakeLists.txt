@@ -117,3 +117,9 @@ zug_apply_warnings(test_timed)
 
 add_test(NAME test_timed COMMAND test_timed)
 set_tests_properties(test_timed PROPERTIES LABELS unit)
+add_executable(test_time_control unit/test_time_control.c)
+target_link_libraries(test_time_control PRIVATE unity zug_core)
+zug_apply_warnings(test_time_control)
+
+add_test(NAME test_time_control COMMAND test_time_control)
+set_tests_properties(test_time_control PROPERTIES LABELS unit)
