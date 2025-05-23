@@ -136,3 +136,9 @@ zug_apply_warnings(test_protocol)
 
 add_test(NAME test_protocol COMMAND test_protocol)
 set_tests_properties(test_protocol PROPERTIES LABELS unit)
+add_test(
+  NAME integration_zug
+  COMMAND Python3::Interpreter
+          ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_zug.py
+          $<TARGET_FILE:zug>)
+set_tests_properties(integration_zug PROPERTIES LABELS integration)
