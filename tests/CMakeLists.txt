@@ -40,6 +40,13 @@ zug_apply_warnings(test_position)
 add_test(NAME test_position COMMAND test_position)
 set_tests_properties(test_position PROPERTIES LABELS unit)
 
+add_executable(test_format unit/test_format.c)
+target_link_libraries(test_format PRIVATE unity zug_core)
+zug_apply_warnings(test_format)
+
+add_test(NAME test_format COMMAND test_format)
+set_tests_properties(test_format PROPERTIES LABELS unit)
+
 add_executable(test_fen unit/test_fen.c)
 target_link_libraries(test_fen PRIVATE unity zug_core)
 zug_apply_warnings(test_fen)
