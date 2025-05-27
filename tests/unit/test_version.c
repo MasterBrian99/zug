@@ -4,6 +4,11 @@
 #include "unity.h"
 #include "zug/version.h"
 
+#define VER_MAJOR 0
+#define VER_MINOR 2
+#define VER_PATCH 0
+#define VER_STRING "0.2.0"
+
 void setUp(void) {}
 
 void tearDown(void) {}
@@ -32,10 +37,10 @@ static void test_version_components_are_consistent(void)
 
 static void test_version_matches_project_version(void)
 {
-    TEST_ASSERT_EQUAL_INT(1, zug_version_major());
-    TEST_ASSERT_EQUAL_INT(0, zug_version_minor());
-    TEST_ASSERT_EQUAL_INT(0, zug_version_patch());
-    TEST_ASSERT_EQUAL_STRING("1.0.0", zug_version_string());
+    TEST_ASSERT_EQUAL_INT(VER_MAJOR, zug_version_major());
+    TEST_ASSERT_EQUAL_INT(VER_MINOR, zug_version_minor());
+    TEST_ASSERT_EQUAL_INT(VER_PATCH, zug_version_patch());
+    TEST_ASSERT_EQUAL_STRING(VER_STRING, zug_version_string());
 }
 
 int main(void)
