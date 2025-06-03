@@ -6,3 +6,7 @@ zug_apply_warnings(zug)
 add_executable(zug-perft zug-perft/main.c)
 target_link_libraries(zug-perft PRIVATE zug_core)
 zug_apply_warnings(zug-perft)
+
+add_executable(zug-bench zug-bench/main.c)
+target_link_libraries(zug-bench PRIVATE zug_core)
+zug_apply_warnings(zug-bench)
