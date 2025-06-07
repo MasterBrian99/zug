@@ -148,3 +148,9 @@ add_test(
           ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_zug_bench.py
           $<TARGET_FILE:zug-bench>)
 set_tests_properties(integration_zug_bench PROPERTIES LABELS integration)
+add_test(
+  NAME integration_zug_dump
+  COMMAND Python3::Interpreter
+          ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_zug_dump.py
+          $<TARGET_FILE:zug-dump>)
+set_tests_properties(integration_zug_dump PROPERTIES LABELS integration)
