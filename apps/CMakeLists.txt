@@ -14,3 +14,7 @@ zug_apply_warnings(zug-bench)
 add_executable(zug-dump zug-dump/main.c)
 target_link_libraries(zug-dump PRIVATE zug_core)
 zug_apply_warnings(zug-dump)
+
+add_executable(zug-eval zug-eval/main.c)
+target_link_libraries(zug-eval PRIVATE zug_core)
+zug_apply_warnings(zug-eval)

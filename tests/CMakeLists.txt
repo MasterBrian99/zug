@@ -154,3 +154,9 @@ add_test(
           ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_zug_dump.py
           $<TARGET_FILE:zug-dump>)
 set_tests_properties(integration_zug_dump PROPERTIES LABELS integration)
+add_test(
+  NAME integration_zug_eval
+  COMMAND Python3::Interpreter
+          ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_zug_eval.py
+          $<TARGET_FILE:zug-eval>)
+set_tests_properties(integration_zug_eval PROPERTIES LABELS integration)
