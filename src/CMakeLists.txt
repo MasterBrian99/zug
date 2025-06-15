@@ -36,3 +36,9 @@ find_package(Threads REQUIRED)
 target_link_libraries(zug_protocol PUBLIC zug_core Threads::Threads)
 target_include_directories(zug_protocol PUBLIC ${PROJECT_SOURCE_DIR}/include)
 zug_apply_warnings(zug_protocol)
+
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/include/zug/
+        DESTINATION include/zug
+        FILES_MATCHING PATTERN "*.h")
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/include/zug/version.h
+        DESTINATION include/zug)

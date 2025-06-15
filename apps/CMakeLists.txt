@@ -18,3 +18,8 @@ zug_apply_warnings(zug-dump)
 add_executable(zug-eval zug-eval/main.c)
 target_link_libraries(zug-eval PRIVATE zug_core)
 zug_apply_warnings(zug-eval)
+
+install(TARGETS zug zug-bench zug-dump zug-perft zug-eval zug-replay zug-cli
+                zug-selfplay zugd
+        RUNTIME DESTINATION bin
+        ARCHIVE DESTINATION lib)
