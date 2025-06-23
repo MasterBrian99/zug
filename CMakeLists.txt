@@ -17,9 +17,16 @@ endif()
 
 option(ZUG_BUILD_TESTS "Build the Zug test suite" ON)
 option(ZUG_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+option(ZUG_ENABLE_SANITIZERS "Enable sanitizer instrumentation" OFF)
+option(ZUG_ENABLE_COVERAGE "Enable coverage instrumentation" OFF)
+set(ZUG_SANITIZER_TYPE
+    "asan-ubsan"
+    CACHE STRING "Sanitizer combination when ZUG_ENABLE_SANITIZERS is ON")
+set_property(CACHE ZUG_SANITIZER_TYPE PROPERTY STRINGS asan-ubsan tsan)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(CompilerWarnings)
+include(Sanitizers)
 find_package(Threads REQUIRED)
 
 add_subdirectory(third_party/unity)

@@ -2,6 +2,7 @@ add_executable(zug zug/main.c)
 target_link_libraries(zug PRIVATE zug_protocol)
 target_compile_definitions(zug PRIVATE _POSIX_C_SOURCE=200809L)
 zug_apply_warnings(zug)
+zug_apply_sanitizers(zug)
 
 add_executable(zug-perft zug-perft/main.c)
 target_link_libraries(zug-perft PRIVATE zug_core)

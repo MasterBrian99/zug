@@ -22,3 +22,19 @@ jobs:
       - run: cmake --preset debug-gcc
       - run: cmake --build --preset debug-gcc
       - run: ctest --preset debug-gcc --output-on-failure
+
+  asan-ubsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang
+      - run: cmake --preset asan-ubsan
+      - run: cmake --build --preset asan-ubsan
+
+  tsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang
+      - run: cmake --preset tsan
+      - run: cmake --build --preset tsan
