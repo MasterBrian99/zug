@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang python3
       - run: cmake --preset debug-clang
       - run: cmake --build --preset debug-clang
       - run: ctest --preset debug-clang --output-on-failure
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build gcc
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build gcc python3
       - run: cmake --preset debug-gcc
       - run: cmake --build --preset debug-gcc
       - run: ctest --preset debug-gcc --output-on-failure
@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang python3
       - run: cmake --preset asan-ubsan
       - run: cmake --build --preset asan-ubsan
 
@@ -35,6 +35,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang python3
       - run: cmake --preset tsan
       - run: cmake --build --preset tsan
