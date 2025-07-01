@@ -27,7 +27,7 @@ enum {
     PASSED_BONUS = 50,      /* per pawn with no enemy pawn ahead on its
                              * file or adjacent files */
     BISHOP_PAIR_BONUS = 50, /* per side with at least two bishops */
-    TEMPO_BONUS = 10,
+    TEMPO_BONUS = 8,
     MOBILITY_BONUS = 2,
     KING_SAFETY_PENALTY = 5,
     PAWN_SHIELD_BONUS = 8,
