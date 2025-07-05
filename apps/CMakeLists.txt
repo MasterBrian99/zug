@@ -24,3 +24,8 @@ install(TARGETS zug zug-bench zug-dump zug-perft zug-eval zug-replay zug-cli
                 zug-selfplay zugd
         RUNTIME DESTINATION bin
         ARCHIVE DESTINATION lib)
+
+add_executable(zug-cli zug-cli/main.c)
+target_link_libraries(zug-cli PRIVATE zug_core)
+target_compile_definitions(zug-cli PRIVATE _POSIX_C_SOURCE=200809L)
+zug_apply_warnings(zug-cli)
