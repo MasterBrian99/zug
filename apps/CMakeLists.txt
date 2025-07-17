@@ -29,3 +29,7 @@ add_executable(zug-cli zug-cli/main.c)
 target_link_libraries(zug-cli PRIVATE zug_core)
 target_compile_definitions(zug-cli PRIVATE _POSIX_C_SOURCE=200809L)
 zug_apply_warnings(zug-cli)
+
+add_executable(zug-replay zug-replay/main.c)
+target_link_libraries(zug-replay PRIVATE zug_core)
+zug_apply_warnings(zug-replay)
