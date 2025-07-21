@@ -33,3 +33,7 @@ zug_apply_warnings(zug-cli)
 add_executable(zug-replay zug-replay/main.c)
 target_link_libraries(zug-replay PRIVATE zug_core)
 zug_apply_warnings(zug-replay)
+
+add_executable(zug-selfplay zug-selfplay/main.c)
+target_link_libraries(zug-selfplay PRIVATE zug_core)
+zug_apply_warnings(zug-selfplay)

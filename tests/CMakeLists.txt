@@ -191,3 +191,9 @@ add_test(
           ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_zug_replay.py
           $<TARGET_FILE:zug-replay>)
 set_tests_properties(integration_zug_replay PROPERTIES LABELS integration)
+add_test(
+  NAME integration_zug_selfplay
+  COMMAND Python3::Interpreter
+          ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_zug_selfplay.py
+          $<TARGET_FILE:zug-selfplay>)
+set_tests_properties(integration_zug_selfplay PROPERTIES LABELS integration)
