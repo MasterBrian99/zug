@@ -13,6 +13,7 @@ jobs:
       - run: cmake --preset debug-clang
       - run: cmake --build --preset debug-clang
       - run: ctest --preset debug-clang --output-on-failure
+      - run: ./tools/run-clang-format.sh --check
 
   debug-gcc:
     runs-on: ubuntu-latest
