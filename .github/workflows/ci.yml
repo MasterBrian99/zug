@@ -14,6 +14,8 @@ jobs:
       - run: cmake --build --preset debug-clang
       - run: ctest --preset debug-clang --output-on-failure
       - run: ./tools/run-clang-format.sh --check
+      - run: ./tools/run-clang-tidy.sh
+      - run: ./tools/run-cppcheck.sh
 
   debug-gcc:
     runs-on: ubuntu-latest
