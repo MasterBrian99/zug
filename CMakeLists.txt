@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 project(
   zug
-  VERSION 0.3.0
+  VERSION 1.0.0
   DESCRIPTION "Classical chess-engine tooling family for Linux"
   LANGUAGES C)
 
@@ -37,6 +37,9 @@ if(ZUG_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
 endif()
+
+install(FILES LICENSE README.md
+        DESTINATION share/doc/zug)
 
 set(CPACK_PACKAGE_NAME "zug")
 set(CPACK_PACKAGE_VENDOR "Zug contributors")
