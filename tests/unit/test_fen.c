@@ -56,6 +56,14 @@ static void expect_parse_ok(const char *fen, ZugPosition *pos)
     TEST_ASSERT_EQUAL_INT_MESSAGE(ZUG_FEN_OK, error, fen);
 }
 
+static void expect_fen_error(const char *fen, ZugFenError expected)
+{
+    ZugPosition pos;
+    ZugFenError error = ZUG_FEN_OK;
+
+    TEST_ASSERT_FALSE_MESSAGE(zug_fen_parse(fen, &pos, &error), fen);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(expected, error, fen);
+}
 
 /* Exact round trip: format(parse(s)) == s. */
 static void expect_round_trip(const char *fen)
@@ -164,16 +172,151 @@ static void test_parse_null_input(void)
     TEST_ASSERT_EQUAL_INT(ZUG_FEN_ERR_NULL_OR_EMPTY, error);
 }
 
+static void test_reject_empty_and_whitespace_only(void)
+{
+    expect_fen_error("", ZUG_FEN_ERR_NULL_OR_EMPTY);
+    expect_fen_error("   ", ZUG_FEN_ERR_NULL_OR_EMPTY);
+    expect_fen_error(" \t\n ", ZUG_FEN_ERR_NULL_OR_EMPTY);
+}
 
+static void test_reject_field_count(void)
+{
+    /* Five fields (a missing fullmove is a field-count violation under
+     * the strict six-field grammar). */
+    expect_fen_error("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0",
+                     ZUG_FEN_ERR_FIELD_COUNT);
+    /* Seven fields. */
+    expect_fen_error(
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 2",
+        ZUG_FEN_ERR_FIELD_COUNT);
+    /* Double space (an empty side-to-move field is a spacing
+     * violation). */
+    expect_fen_error(
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR  w KQkq - 0 1",
+        ZUG_FEN_ERR_FIELD_COUNT);
+    /* Leading space. */
+    expect_fen_error(
+        " rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        ZUG_FEN_ERR_FIELD_COUNT);
+    /* Trailing space. */
+    expect_fen_error(
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 ",
+        ZUG_FEN_ERR_FIELD_COUNT);
+}
 
+static void test_reject_placement(void)
+{
+    /* Seven ranks. */
+    expect_fen_error("8/8/8/8/8/8/8 w - - 0 1", ZUG_FEN_ERR_PLACEMENT);
+    /* Nine ranks. */
+    expect_fen_error("8/8/8/8/8/8/8/8/8 w - - 0 1", ZUG_FEN_ERR_PLACEMENT);
+    /* Rank summing to seven squares. */
+    expect_fen_error("6k/8/8/8/8/8/8/4K3 w - - 0 1", ZUG_FEN_ERR_PLACEMENT);
+    /* Rank summing to nine squares. */
+    expect_fen_error("p8/8/8/8/8/8/8/4K2k w - - 0 1", ZUG_FEN_ERR_PLACEMENT);
+    /* Digit 9. */
+    expect_fen_error("9/8/8/8/8/8/8/4K2k w - - 0 1", ZUG_FEN_ERR_PLACEMENT);
+    /* Digit 0. */
+    expect_fen_error("8/8/8/8/8/8/8/4K20 w - - 0 1", ZUG_FEN_ERR_PLACEMENT);
+    /* Adjacent digit runs. */
+    expect_fen_error("44/8/8/8/8/8/8/4K2k w - - 0 1", ZUG_FEN_ERR_PLACEMENT);
+    /* Illegal piece characters. */
+    expect_fen_error("8/8/8/8/8/8/8/4K2x w - - 0 1", ZUG_FEN_ERR_PLACEMENT);
+    expect_fen_error("W7/8/8/8/8/8/8/4K2k w - - 0 1", ZUG_FEN_ERR_PLACEMENT);
+}
 
+static void test_reject_side_to_move(void)
+{
+    expect_fen_error("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1",
+                     ZUG_FEN_ERR_SIDE_TO_MOVE);
+    expect_fen_error("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR W KQkq - 0 1",
+                     ZUG_FEN_ERR_SIDE_TO_MOVE);
+    expect_fen_error(
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR wb KQkq - 0 1",
+        ZUG_FEN_ERR_SIDE_TO_MOVE);
+}
 
+static void test_reject_castling(void)
+{
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w KQkqX - 0 1", ZUG_FEN_ERR_CASTLING);
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w KK - 0 1", ZUG_FEN_ERR_CASTLING);
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w QK - 0 1", ZUG_FEN_ERR_CASTLING);
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w kqK - 0 1", ZUG_FEN_ERR_CASTLING);
+}
 
+static void test_reject_en_passant(void)
+{
+    /* Wrong rank. */
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - e4 0 1", ZUG_FEN_ERR_EN_PASSANT);
+    /* Invalid square names. */
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - e9 0 1", ZUG_FEN_ERR_EN_PASSANT);
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - i3 0 1", ZUG_FEN_ERR_EN_PASSANT);
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - E3 0 1", ZUG_FEN_ERR_EN_PASSANT);
+}
 
+static void test_reject_halfmove(void)
+{
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - - -1 1", ZUG_FEN_ERR_HALFMOVE);
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - - 1x 1", ZUG_FEN_ERR_HALFMOVE);
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - - 00 1", ZUG_FEN_ERR_HALFMOVE);
+    /* One beyond INT_MAX. */
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - - 2147483648 1",
+                     ZUG_FEN_ERR_HALFMOVE);
+    /* Far beyond int. */
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - - 99999999999999999999 1",
+                     ZUG_FEN_ERR_HALFMOVE);
+}
 
+static void test_reject_fullmove(void)
+{
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - - 0 0", ZUG_FEN_ERR_FULLMOVE);
+    expect_fen_error("8/8/8/8/8/8/8/4K2k w - - 0 01", ZUG_FEN_ERR_FULLMOVE);
+}
 
+static void test_reject_invariants(void)
+{
+    /* Missing black king. */
+    expect_fen_error("8/8/8/8/8/8/8/4K3 w - - 0 1", ZUG_FEN_ERR_INVARIANTS);
+    /* Two white kings. */
+    expect_fen_error("4k3/8/8/8/8/8/8/4K2K w - - 0 1", ZUG_FEN_ERR_INVARIANTS);
+    /* White pawn on rank 8. */
+    expect_fen_error("P7/8/8/8/8/8/8/4K2k w - - 0 1", ZUG_FEN_ERR_INVARIANTS);
+}
 
+static void test_parse_legal_policy(void)
+{
+    ZugPosition pos;
+    ZugFenError error = ZUG_FEN_OK;
 
+    TEST_ASSERT_TRUE(zug_fen_parse_legal(STARTPOS_FEN, &pos, &error));
+    TEST_ASSERT_EQUAL_INT(ZUG_FEN_OK, error);
+    TEST_ASSERT_TRUE(zug_position_is_legal(&pos));
+
+    TEST_ASSERT_TRUE(
+        zug_fen_parse("r3k2r/8/8/8/8/8/8/4K3 w KQkq - 0 1", &pos, &error));
+    TEST_ASSERT_FALSE(zug_fen_parse_legal("r3k2r/8/8/8/8/8/8/4K3 w KQkq - 0 1",
+                                          &pos, &error));
+    TEST_ASSERT_EQUAL_INT(ZUG_FEN_ERR_LEGALITY, error);
+
+    TEST_ASSERT_FALSE(
+        zug_fen_parse_legal("4k3/8/8/8/8/8/4r3/4K3 b - - 0 1", &pos, &error));
+    TEST_ASSERT_EQUAL_INT(ZUG_FEN_ERR_LEGALITY, error);
+
+    TEST_ASSERT_FALSE(
+        zug_fen_parse_legal("8/8/8/8/8/8/4k3/4K3 w - - 0 1", &pos, &error));
+    TEST_ASSERT_EQUAL_INT(ZUG_FEN_ERR_LEGALITY, error);
+}
+
+static void test_parse_success_implies_valid(void)
+{
+    ZugPosition pos;
+
+    expect_parse_ok(STARTPOS_FEN, &pos);
+    TEST_ASSERT_TRUE(zug_position_is_valid(&pos));
+
+    expect_parse_ok(KIWI_FEN, &pos);
+    TEST_ASSERT_TRUE(zug_position_is_valid(&pos));
+}
 
 static void test_parse_with_null_error(void)
 {
@@ -288,6 +431,17 @@ int main(void)
     RUN_TEST(test_parse_counters_max_int);
     RUN_TEST(test_parse_all_empty_ranks);
     RUN_TEST(test_parse_null_input);
+    RUN_TEST(test_reject_empty_and_whitespace_only);
+    RUN_TEST(test_reject_field_count);
+    RUN_TEST(test_reject_placement);
+    RUN_TEST(test_reject_side_to_move);
+    RUN_TEST(test_reject_castling);
+    RUN_TEST(test_reject_en_passant);
+    RUN_TEST(test_reject_halfmove);
+    RUN_TEST(test_reject_fullmove);
+    RUN_TEST(test_reject_invariants);
+    RUN_TEST(test_parse_legal_policy);
+    RUN_TEST(test_parse_success_implies_valid);
     RUN_TEST(test_parse_with_null_error);
     RUN_TEST(test_error_strings);
     RUN_TEST(test_format_rejects_null_and_small_buffers);
