@@ -170,19 +170,14 @@ void zug_tt_store(ZugTranspositionTable *tt, uint64_t hash, ZugMove move,
 
     slot = &tt->entries[hash & tt->mask];
     current = entry_decode(slot);
-    /* Four replacement cases:
-     *   1. empty slot: always store;
-     *   2. same position (same key): store iff depth >= stored depth;
-     *   3. collision with a stale-generation entry: always store;
-     *   4. collision with a fresh-generation entry: store iff
-     *      depth >= stored depth. */
-    if (current.flag == ZUG_TT_FLAG_NONE) {
-        replace = true;
-    } else if (current.key == hash) {
-        replace = depth >= current.depth;
-    } else if (current.generation != tt->generation) {
+    /* Case 1 (empty slot) and case 3 (collision with a stale entry):
+     * always store. The same-key comparison precedes the generation
+     * rule, so a same-key store follows the depth gate even when stale. */
+    if (current.flag == ZUG_TT_FLAG_NONE ||
+        (current.key != hash && current.generation != tt->generation)) {
         replace = true;
     } else {
+        /* Case 2 (same position) and case 4 (fresh collision): depth gate. */
         replace = depth >= current.depth;
     }
 
