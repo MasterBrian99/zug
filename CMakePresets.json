@@ -35,6 +35,24 @@
       }
     },
     {
+      "name": "release-clang",
+      "displayName": "Release (Clang)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "release-gcc",
+      "displayName": "Release (GCC)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
       "name": "asan-ubsan",
       "displayName": "AddressSanitizer + UBSan (Clang)",
       "inherits": "base",
@@ -55,6 +73,16 @@
         "ZUG_ENABLE_SANITIZERS": "ON",
         "ZUG_SANITIZER_TYPE": "tsan"
       }
+    },
+    {
+      "name": "coverage",
+      "displayName": "Coverage (Clang)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ZUG_ENABLE_COVERAGE": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -67,12 +95,24 @@
       "configurePreset": "debug-gcc"
     },
     {
+      "name": "release-clang",
+      "configurePreset": "release-clang"
+    },
+    {
+      "name": "release-gcc",
+      "configurePreset": "release-gcc"
+    },
+    {
       "name": "asan-ubsan",
       "configurePreset": "asan-ubsan"
     },
     {
       "name": "tsan",
       "configurePreset": "tsan"
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage"
     }
   ],
   "testPresets": [
@@ -100,6 +140,13 @@
     {
       "name": "tsan",
       "configurePreset": "tsan",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage",
       "output": {
         "outputOnFailure": true
       }
