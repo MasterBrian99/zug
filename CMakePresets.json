@@ -1,10 +1,6 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": {
-    "major": 3,
-    "minor": 22,
-    "patch": 0
-  },
+  "cmakeMinimumRequired": { "major": 3, "minor": 22, "patch": 0 },
   "configurePresets": [
     {
       "name": "base",
@@ -86,70 +82,39 @@
     }
   ],
   "buildPresets": [
-    {
-      "name": "debug-clang",
-      "configurePreset": "debug-clang"
-    },
-    {
-      "name": "debug-gcc",
-      "configurePreset": "debug-gcc"
-    },
-    {
-      "name": "release-clang",
-      "configurePreset": "release-clang"
-    },
-    {
-      "name": "release-gcc",
-      "configurePreset": "release-gcc"
-    },
-    {
-      "name": "asan-ubsan",
-      "configurePreset": "asan-ubsan"
-    },
-    {
-      "name": "tsan",
-      "configurePreset": "tsan"
-    },
-    {
-      "name": "coverage",
-      "configurePreset": "coverage"
-    }
+    { "name": "debug-clang", "configurePreset": "debug-clang" },
+    { "name": "debug-gcc", "configurePreset": "debug-gcc" },
+    { "name": "release-clang", "configurePreset": "release-clang" },
+    { "name": "release-gcc", "configurePreset": "release-gcc" },
+    { "name": "asan-ubsan", "configurePreset": "asan-ubsan" },
+    { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "coverage", "configurePreset": "coverage" }
   ],
   "testPresets": [
     {
       "name": "debug-clang",
       "configurePreset": "debug-clang",
-      "output": {
-        "outputOnFailure": true
-      }
+      "output": { "outputOnFailure": true }
     },
     {
       "name": "debug-gcc",
       "configurePreset": "debug-gcc",
-      "output": {
-        "outputOnFailure": true
-      }
+      "output": { "outputOnFailure": true }
     },
     {
       "name": "asan-ubsan",
       "configurePreset": "asan-ubsan",
-      "output": {
-        "outputOnFailure": true
-      }
+      "output": { "outputOnFailure": true }
     },
     {
       "name": "tsan",
       "configurePreset": "tsan",
-      "output": {
-        "outputOnFailure": true
-      }
+      "output": { "outputOnFailure": true }
     },
     {
       "name": "coverage",
       "configurePreset": "coverage",
-      "output": {
-        "outputOnFailure": true
-      }
+      "output": { "outputOnFailure": true }
     }
   ]
 }
