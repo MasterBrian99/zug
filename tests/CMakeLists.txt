@@ -110,3 +110,16 @@ zug_apply_warnings(test_search)
 
 add_test(NAME test_search COMMAND test_search)
 set_tests_properties(test_search PROPERTIES LABELS unit)
+add_executable(test_timed unit/test_timed.c)
+target_link_libraries(test_timed PRIVATE unity zug_core)
+target_include_directories(test_timed PRIVATE ${PROJECT_SOURCE_DIR}/src/core)
+zug_apply_warnings(test_timed)
+
+add_test(NAME test_timed COMMAND test_timed)
+set_tests_properties(test_timed PROPERTIES LABELS unit)
+add_executable(test_time_control unit/test_time_control.c)
+target_link_libraries(test_time_control PRIVATE unity zug_core)
+zug_apply_warnings(test_time_control)
+
+add_test(NAME test_time_control COMMAND test_time_control)
+set_tests_properties(test_time_control PROPERTIES LABELS unit)
